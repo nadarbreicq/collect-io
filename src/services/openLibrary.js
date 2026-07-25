@@ -42,6 +42,27 @@ function meilleureGraphie(valeurs = []) {
   return secours ? secours.replace(new RegExp(ABIME.source, "g"), "").replace(/\s+/g, " ").trim() : null;
 }
 
+/**
+ * Interroge le service, avec un unique nouvel essai.
+ *
+ * Open Library flanche ponctuellement. C'est sans gravite pour la plupart des
+ * ouvrages, mais elle est souvent la SEULE source a connaitre une BD francaise :
+ * un echec passager s'y traduit alors par un code declare inconnu alors que la
+ * fiche existe.
+ */
+async function interroger(url, reessai = true) {
+  try {
+    const reponse = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
+    if (reponse.ok) return reponse.json();
+    if (!reessai) return null;
+  } catch (erreur) {
+    if (!reessai) return null;
+  }
+
+  await new Promise((suite) => setTimeout(suite, 800));
+  return interroger(url, false);
+}
+
 /** Fiche d'un ISBN, ou null si Open Library ne le connait pas. */
 export async function chercherParIsbn(isbn) {
   const propre = nettoyerIsbn(isbn);
@@ -53,10 +74,9 @@ export async function chercherParIsbn(isbn) {
   url.searchParams.set("jscmd", "data");
 
   try {
-    const reponse = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
-    if (!reponse.ok) return null;
+    const donnees = await interroger(url);
+    if (!donnees) return null;
 
-    const donnees = await reponse.json();
     const volume = donnees[`ISBN:${propre}`];
     if (!volume) return null;
 

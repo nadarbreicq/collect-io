@@ -9,7 +9,12 @@
 // l'ensemble de la recherche.
 
 const RACINE = "https://www.googleapis.com/books/v1/volumes";
-const DELAI_MS = 12000;
+
+// Court volontairement. Ce service etrangle beaucoup, et il est interroge en
+// parallele d'Open Library : l'attente totale d'un scan est celle de la source
+// la plus lente. Avec le nouvel essai en cas de 503, le pire cas reste sous les
+// quinze secondes au lieu du double.
+const DELAI_MS = 6000;
 
 export function estConfigure() {
   return Boolean(process.env.GOOGLE_BOOKS_API_KEY);

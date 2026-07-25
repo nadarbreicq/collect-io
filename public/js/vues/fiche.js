@@ -71,6 +71,75 @@ function ligneSupport(entree = { support: "bluray", quantite: 1 }) {
   return ligne;
 }
 
+/**
+ * Bloc de saisie par code-barres, en tete d'un nouvel item.
+ *
+ * Reprend le meme principe que l'ecran Scanner, mais pour un ajout a l'unite :
+ * on bipe, la fiche se remplit, on ajuste, on enregistre. Le champ garde le
+ * focus des l'ouverture, le lecteur USB se comportant comme un clavier.
+ */
+function blocScan(surResultat) {
+  const champCode = element("input", {
+    type: "text",
+    placeholder: "Bipez un code-barres, ou saisissez-le",
+    autocomplete: "off",
+    style: "font-size:1.05rem;letter-spacing:.04em",
+  });
+
+  const etat = element("p", { class: "compteur", style: "margin:.4rem 0 0" });
+
+  const bouton = element("button", { type: "button", texte: "Rechercher" });
+
+  let enCours = false;
+
+  const chercher = async () => {
+    const code = champCode.value.trim();
+    if (!code || enCours) return;
+
+    // La consultation des trois sources prend quelques secondes. Sans blocage,
+    // un second bip lancerait une recherche concurrente dont le resultat
+    // ecraserait le premier dans le desordre.
+    enCours = true;
+    champCode.disabled = true;
+    bouton.disabled = true;
+    etat.textContent = "Recherche dans la BnF, TMDB et Google Books...";
+
+    try {
+      const resultat = await api.scanner(code);
+      surResultat(resultat, etat);
+    } catch (erreur) {
+      etat.textContent = erreur.message;
+    } finally {
+      enCours = false;
+      champCode.disabled = false;
+      bouton.disabled = false;
+    }
+  };
+
+  bouton.addEventListener("click", chercher);
+
+  champCode.addEventListener("keydown", (evenement) => {
+    if (evenement.key !== "Enter") return;
+    // Sans cela, l'Entree du lecteur validerait le formulaire entier avant
+    // meme que la fiche soit remplie.
+    evenement.preventDefault();
+    chercher();
+  });
+
+  // Le focus est pose apres l'insertion dans le document, sinon il n'a aucun
+  // effet sur un noeud encore detache.
+  setTimeout(() => champCode.focus(), 60);
+
+  return element("div", { class: "carte champ-large", style: "margin-bottom:.25rem" }, [
+    element("label", { texte: "Ajout rapide par code-barres" }),
+    element("div", { class: "rangee", style: "gap:.5rem" }, [
+      element("div", { style: "flex:1" }, [champCode]),
+      bouton,
+    ]),
+    etat,
+  ]);
+}
+
 function formulaire(item, { surEnregistrement }) {
   const estNouveau = !item.id;
 
@@ -175,7 +244,69 @@ function formulaire(item, { surEnregistrement }) {
     };
   };
 
-  const enregistrer = async () => {
+  // Les intervenants ne sont pas dans le formulaire : ils arrivent des sources
+  // de metadonnees et sont conserves de cote jusqu'a l'enregistrement.
+  let intervenants = item.intervenants ?? [];
+
+  /** Remplit le formulaire avec une fiche obtenue par code-barres. */
+  const appliquer = (resultat, etat) => {
+    if (!resultat.trouve) {
+      // Le code reste utile meme sans fiche : son prefixe dit s'il s'agit d'un
+      // livre, ce qui pre-remplit correctement le type et le support.
+      const estLivre = Boolean(resultat.estLivre);
+      form.querySelector(`[name="${estLivre ? "isbn" : "ean"}"]`).value = resultat.code;
+      form.querySelector('[name="type"]').value = estLivre ? "bd" : "film";
+      zoneSupports.replaceChildren(
+        ligneSupport({ support: estLivre ? "papier" : "bluray", quantite: 1 }),
+      );
+      etat.textContent =
+        "Aucune source ne connait ce code. Type et support pre-remplis, le reste est a saisir.";
+      form.querySelector('[name="titre"]').focus();
+      return;
+    }
+
+    const fiche = resultat.fiche ?? {};
+    const mettre = (nom, valeur) => {
+      const champSaisie = form.querySelector(`[name="${nom}"]`);
+      if (champSaisie && valeur !== null && valeur !== undefined && valeur !== "") {
+        champSaisie.value = valeur;
+      }
+    };
+
+    mettre("titre", fiche.titre);
+    mettre("type", fiche.type);
+    mettre("titre_original", fiche.titre_original);
+    mettre("annee_oeuvre", fiche.annee_oeuvre);
+    mettre("annee_edition", fiche.annee_edition);
+    mettre("editeur", fiche.editeur);
+    mettre("ean", fiche.ean);
+    mettre("isbn", fiche.isbn);
+    mettre("serie_nom", fiche.serie_nom);
+    mettre("tome", fiche.tome);
+    mettre("duree_min", fiche.duree_min);
+    mettre("nb_pages", fiche.nb_pages);
+    mettre("resume", fiche.resume);
+    mettre("genres", (fiche.genres ?? []).join(", "));
+
+    if (fiche.supports?.length) {
+      zoneSupports.replaceChildren(...fiche.supports.map(ligneSupport));
+    }
+    if (resultat.jaquette_url) jaquette.definirUrl(resultat.jaquette_url);
+
+    intervenants = resultat.intervenants ?? [];
+
+    const deja = resultat.deja_possede ?? [];
+    etat.textContent =
+      `Fiche trouvee (${resultat.sources.join(", ") || "aucune source"}).` +
+      (resultat.aChoisir ? " Identification incertaine, verifiez le titre." : "") +
+      (deja.length > 0
+        ? ` Deja en collection (${deja.length}) : indiquez s'il s'agit d'un vrai second exemplaire.`
+        : "");
+
+    form.querySelector('[name="titre"]').focus();
+  };
+
+  const enregistrer = async ({ enchainer = false } = {}) => {
     const fiche = lire();
     if (!fiche.titre) {
       notifier("Le titre est obligatoire.", "erreur");
@@ -183,10 +314,21 @@ function formulaire(item, { surEnregistrement }) {
     }
     try {
       const resultat = estNouveau
-        ? await api.creerItem({ ...fiche, intervenants: item.intervenants })
+        ? await api.creerItem({ ...fiche, intervenants })
         : await api.modifierItem(item.id, fiche);
-      notifier(estNouveau ? "Item ajoute." : "Modifications enregistrees.", "succes");
+      notifier(
+        estNouveau ? `"${resultat.titre}" ajoute.` : "Modifications enregistrees.",
+        "succes",
+      );
       surEnregistrement?.(resultat);
+
+      // Enchainer rouvre un formulaire vierge plutot que de fermer : le champ
+      // de code-barres reprend le focus et l'article suivant peut etre bipe
+      // immediatement.
+      if (enchainer) {
+        ouvrirFenetre(formulaire({ type: fiche.type, supports: [] }, { surEnregistrement }));
+        return;
+      }
       fermerFenetre();
     } catch (erreur) {
       notifier(erreur.message, "erreur");
@@ -195,9 +337,20 @@ function formulaire(item, { surEnregistrement }) {
 
   return element("div", {}, [
     element("h2", { style: "margin-top:0", texte: estNouveau ? "Nouvel item" : "Modifier" }),
+    estNouveau ? blocScan(appliquer) : null,
     form,
     element("div", { class: "rangee", style: "margin-top:1.25rem" }, [
-      element("button", { class: "principal", texte: "Enregistrer", onclick: enregistrer }),
+      element("button", {
+        class: "principal",
+        texte: "Enregistrer",
+        onclick: () => enregistrer(),
+      }),
+      estNouveau
+        ? element("button", {
+            texte: "Enregistrer et scanner le suivant",
+            onclick: () => enregistrer({ enchainer: true }),
+          })
+        : null,
       element("button", { texte: "Annuler", onclick: fermerFenetre }),
       !estNouveau
         ? element("button", {
