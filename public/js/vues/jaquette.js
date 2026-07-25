@@ -11,6 +11,7 @@
 // avec l'accord explicite de l'utilisateur qui designe le fichier.
 
 import { adresseJaquette, element, notifier, octetsLisibles } from "../ui.js";
+import { ouvrirChoix } from "./choix.js";
 import { ouvrirPhoto } from "./photo.js";
 
 const TAILLE_MAX = 3 * 1024 * 1024;
@@ -23,7 +24,7 @@ const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
  * faut envoyer a l'API : `jaquette_url`, ou `jaquette_base64` + `jaquette_mime`,
  * ou rien du tout si l'image n'a pas ete touchee.
  */
-export function editeurJaquette(item = {}) {
+export function editeurJaquette(item = {}, { contexte = null } = {}) {
   // Etat local. `retiree` se distingue de "pas touchee" : retirer une jaquette
   // existante est une action, ne rien faire n'en est pas une.
   const etat = {
@@ -154,6 +155,16 @@ export function editeurJaquette(item = {}) {
     rendreApercu();
   });
 
+  function definirUrl(url) {
+    etat.url = url;
+    etat.base64 = null;
+    etat.mime = null;
+    etat.apercu = url;
+    etat.retiree = false;
+    champFichier.value = "";
+    rendreApercu();
+  }
+
   rendreApercu();
 
   const noeud = element("div", { class: "champ-large" }, [
@@ -183,6 +194,32 @@ export function editeurJaquette(item = {}) {
               },
             }),
         }),
+
+        // Recherche d'une couverture parmi les sources deja branchees. Aucune
+        // API d'images generalistes n'etant plus gratuite, on cherche la ou les
+        // couvertures sont correctement indexees : TMDB pour les films, Open
+        // Library et Google Books pour les livres.
+        contexte
+          ? element("button", {
+              type: "button",
+              style: "margin-top:.6rem",
+              texte: "Chercher une couverture",
+              onclick: () => {
+                const { titre, categorie } = contexte();
+                if (!titre) {
+                  notifier("Renseignez d'abord un titre.", "erreur");
+                  return;
+                }
+                ouvrirChoix({
+                  titreInitial: titre,
+                  propositions: [],
+                  categorie,
+                  imageSeule: true,
+                  surChoix: ({ jaquette_url }) => definirUrl(jaquette_url),
+                });
+              },
+            })
+          : null,
 
         element("label", { style: "margin-top:.6rem", texte: "Ou depuis un fichier" }),
         champFichier,
@@ -219,11 +256,5 @@ export function editeurJaquette(item = {}) {
     return {};
   };
 
-  return { noeud, valeurs, definirUrl: (url) => {
-    etat.url = url;
-    etat.base64 = null;
-    etat.apercu = url;
-    etat.retiree = false;
-    rendreApercu();
-  } };
+  return { noeud, valeurs, definirUrl };
 }

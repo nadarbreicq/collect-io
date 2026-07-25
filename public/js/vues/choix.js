@@ -57,6 +57,7 @@ export function ouvrirChoix({
   titreInitial = "",
   propositions = [],
   categorie = "film",
+  imageSeule = false,
   surChoix,
 }) {
   const zoneResultats = element("div", { class: "grille" });
@@ -68,6 +69,20 @@ export function ouvrirChoix({
 
   const appliquer = async (proposition) => {
     try {
+      // Mode image seule : on ne reprend que la jaquette, sans toucher aux
+      // champs deja saisis. C'est le cas quand la fiche est bonne mais que
+      // l'image manque, frequent sur les BD et mangas francais.
+      if (imageSeule) {
+        if (!proposition.jaquette_url) {
+          notifier("Cette proposition n'a pas d'image.", "erreur");
+          return;
+        }
+        surChoix({ jaquette_url: proposition.jaquette_url });
+        notifier("Couverture appliquee.", "succes");
+        fermerFenetre();
+        return;
+      }
+
       // Une proposition TMDB ne porte que le titre, l'annee et la vignette.
       // Le detail complet (duree, genres, casting) demande un second appel.
       if (proposition.tmdb_id) {
@@ -95,13 +110,25 @@ export function ouvrirChoix({
 
   const afficher = (liste, message) => {
     vider(zoneResultats);
-    if (liste.length === 0) {
+
+    // En mode image seule, une proposition sans image n'a rien a faire dans une
+    // grille ou l'on choisit precisement en regardant les couvertures.
+    const retenues = imageSeule ? liste.filter((p) => p.jaquette_url) : liste;
+
+    if (retenues.length === 0) {
       zoneResultats.append(
-        element("p", { class: "compteur", texte: message ?? "Aucun resultat." }),
+        element("p", {
+          class: "compteur",
+          texte:
+            message ??
+            (imageSeule
+              ? "Aucune proposition illustree. Essayez le nom de la serie plutot que le titre de l'album."
+              : "Aucun resultat."),
+        }),
       );
       return;
     }
-    for (const proposition of liste) {
+    for (const proposition of retenues) {
       zoneResultats.append(vignetteProposition(proposition, appliquer));
     }
   };
@@ -130,10 +157,15 @@ export function ouvrirChoix({
 
   ouvrirFenetre(
     element("div", {}, [
-      element("h2", { style: "margin-top:0", texte: "Choisir la bonne fiche" }),
+      element("h2", {
+        style: "margin-top:0",
+        texte: imageSeule ? "Chercher une couverture" : "Choisir la bonne fiche",
+      }),
       element("p", {
         class: "sous-titre",
-        texte: "Cliquez sur la jaquette qui correspond a votre exemplaire. Le pourcentage indique la ressemblance avec le titre du catalogue.",
+        texte: imageSeule
+          ? "Cliquez sur l'image qui correspond a votre exemplaire. Seule la couverture sera reprise, le reste de la fiche n'est pas touche."
+          : "Cliquez sur la jaquette qui correspond a votre exemplaire. Le pourcentage indique la ressemblance avec le titre du catalogue.",
       }),
 
       element("div", { class: "rangee", style: "margin-bottom:1rem" }, [
@@ -162,5 +194,8 @@ export function ouvrirChoix({
         element("button", { texte: "Annuler", onclick: fermerFenetre }),
       ]),
     ]),
+    // Empilee : cet ecran s'ouvre souvent depuis un formulaire, qui doit etre
+    // retrouve intact avec la saisie deja faite.
+    { empiler: true },
   );
 }

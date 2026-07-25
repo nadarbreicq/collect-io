@@ -151,7 +151,19 @@ function formulaire(item, { surEnregistrement }) {
     ),
   );
 
-  const jaquette = editeurJaquette(item);
+  // Le contexte est lu au moment du clic, pas fige a la construction : le titre
+  // et le type peuvent avoir ete corriges entre-temps, et c'est justement ce
+  // titre corrige qui ramenera la bonne couverture.
+  const jaquette = editeurJaquette(item, {
+    contexte: () => ({
+      titre: form.querySelector('[name="titre"]')?.value.trim() ?? "",
+      categorie: ["bd", "manga", "artbook"].includes(form.querySelector('[name="type"]')?.value)
+        ? "livre"
+        : form.querySelector('[name="type"]')?.value === "serie"
+          ? "serie"
+          : "film",
+    }),
+  });
 
   const form = element("form", { class: "champs" }, [
     jaquette.noeud,
