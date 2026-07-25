@@ -17,6 +17,7 @@
 // a echoue : c'est l'ecran de validation qui tranche, pas ce module.
 
 import * as bnf from "./bnf.js";
+import { separerTome } from "./bnf.js";
 import * as googleBooks from "./googleBooks.js";
 import * as openLibrary from "./openLibrary.js";
 import * as tmdb from "./tmdb.js";
@@ -47,6 +48,35 @@ function fusionnerIntervenants(...listes) {
     }
   }
   return [...vus.values()];
+}
+
+/**
+ * Retient la meilleure de deux fiches de livre, puis complete ses manques avec
+ * l'autre.
+ *
+ * Le critere de choix est la presence d'une couverture. Ce n'est pas
+ * arbitraire : c'est la donnee la plus rare de la chaine, et une fiche qui en
+ * porte une s'avere presque toujours la mieux renseignee par ailleurs.
+ */
+function fusionnerLivres(...fiches) {
+  const valables = fiches.filter((fiche) => fiche?.titre);
+  if (valables.length === 0) return null;
+
+  const base =
+    valables.find((fiche) => fiche.jaquette_url) ?? valables[0];
+  const autres = valables.filter((fiche) => fiche !== base);
+
+  const fusion = { ...base };
+  for (const fiche of autres) {
+    for (const [champ, valeur] of Object.entries(fiche)) {
+      const vide =
+        fusion[champ] === null ||
+        fusion[champ] === undefined ||
+        (Array.isArray(fusion[champ]) && fusion[champ].length === 0);
+      if (vide && valeur !== null && valeur !== undefined) fusion[champ] = valeur;
+    }
+  }
+  return fusion;
 }
 
 function typeParDefaut({ estLivre, estVideo }) {
@@ -87,19 +117,24 @@ export async function resoudreCode(code) {
   // elles seules.
   if (!notice) {
     if (livre) {
-      for (const [nom, chercher] of [
-        ["google_books", googleBooks.chercherParIsbn],
-        ["open_library", openLibrary.chercherParIsbn],
-      ]) {
-        try {
-          const volume = await chercher(propre);
-          if (volume?.titre) {
-            rapport.sources.push(nom);
-            return { ...rapport, trouve: true, ...composer(null, volume, livre, propre) };
-          }
-        } catch (erreur) {
-          rapport.erreurs.push(`${nom} indisponible : ${erreur.message}`);
-        }
+      // Les deux sources sont interrogees ensemble, et non l'une apres l'autre
+      // jusqu'a la premiere qui repond.
+      //
+      // Prendre la premiere reponse donnait un resultat variable selon qui
+      // repondait ce jour-la, et souvent le plus pauvre : sur Yoko Tsuno,
+      // Google Books renvoie "La lumiere d'Ixo", qui est le sous-titre, et
+      // aucune couverture, la ou Open Library donne "Yoko Tsuno, tome 10" avec
+      // son image.
+      const [volumeGoogle, volumeOpen] = await Promise.all([
+        googleBooks.chercherParIsbn(propre).catch(() => null),
+        openLibrary.chercherParIsbn(propre).catch(() => null),
+      ]);
+
+      const fusion = fusionnerLivres(volumeGoogle, volumeOpen);
+      if (fusion) {
+        if (volumeGoogle?.titre) rapport.sources.push("google_books");
+        if (volumeOpen?.titre) rapport.sources.push("open_library");
+        return { ...rapport, trouve: true, ...composer(null, fusion, livre, propre) };
       }
     }
     rapport.erreurs.push("aucune source ne connait ce code");
@@ -162,7 +197,26 @@ function composer(notice, enrichissement, livre, code) {
   // qu'un complement, et n'est retenu ici que parce qu'il a deja passe le
   // controle de ressemblance. Le titre de l'enrichissement reste disponible
   // dans `titre_original` quand il differe.
-  const titre = notice?.titre || enrichissement?.titre || null;
+  let titre = (notice?.titre || enrichissement?.titre || "").trim() || null;
+  let tome = notice?.tome ?? null;
+  let serieNom = null;
+
+  // Les sources de livres ecrivent souvent la serie et le tome dans le titre,
+  // avec le titre de l'album en sous-titre : "Yoko Tsuno, tome 10" et "La
+  // lumiere d'Ixo". C'est precisement la decoupe dont la base a besoin, et elle
+  // renseigne la serie au passage, donc le suivi des tomes manquants.
+  if (!notice && livre && titre) {
+    const decoupe = separerTome(titre);
+    if (decoupe.tome !== null) {
+      tome = decoupe.tome;
+      if (enrichissement?.sous_titre) {
+        serieNom = decoupe.titre;
+        titre = enrichissement.sous_titre.trim();
+      } else {
+        titre = decoupe.titre;
+      }
+    }
+  }
 
   return {
     fiche: {
@@ -175,7 +229,8 @@ function composer(notice, enrichissement, livre, code) {
       annee_edition: notice?.annee ?? null,
       ean: livre ? null : code,
       isbn: livre ? code : null,
-      tome: notice?.tome ?? null,
+      tome,
+      serie_nom: serieNom,
       editeur: notice?.editeur ?? enrichissement?.editeur ?? null,
       resume: enrichissement?.resume ?? null,
       duree_min: enrichissement?.duree_min ?? null,

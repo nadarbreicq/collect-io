@@ -62,6 +62,7 @@ export async function chercherParIsbn(isbn) {
 
     return {
       titre: volume.title ?? null,
+      sous_titre: volume.subtitle ?? null,
       annee: annee(volume.publish_date),
       editeur: meilleureGraphie((volume.publishers ?? []).map((editeur) => editeur.name)),
       nb_pages: volume.number_of_pages ?? null,

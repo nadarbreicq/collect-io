@@ -91,7 +91,9 @@ function formulaire(item, { surEnregistrement }) {
     champ("editeur", "Editeur", item.editeur),
     champ("ean", "Code-barres EAN", item.ean),
     champ("isbn", "ISBN", item.isbn),
-    champ("serie_nom", "Serie", item.serie?.nom),
+    // `serie?.nom` pour un item deja en base, `serie_nom` pour une fiche qui
+    // arrive du scan et dont la serie n'existe pas encore.
+    champ("serie_nom", "Serie", item.serie?.nom ?? item.serie_nom),
     champ("tome", "Tome", item.tome, { type: "number" }),
     champ("duree_min", "Duree (min)", item.duree_min, { type: "number" }),
     champ("nb_pages", "Pages", item.nb_pages, { type: "number" }),
