@@ -17,6 +17,7 @@ import {
   SUPPORTS,
   TYPES,
   element,
+  familleDe,
   libelleType,
   messageVide,
   notifier,
@@ -353,9 +354,7 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
           ouvrirChoix({
             titreInitial: fiche.titre ?? "",
             propositions: resultat.propositions ?? [],
-            categorie: ["bd", "manga", "artbook"].includes(resultat.typeChoisi)
-              ? "livre"
-              : "film",
+            categorie: familleDe(resultat.typeChoisi) === "papier" ? "livre" : "film",
             surChoix: (choisi) => {
               // Le titre choisi remplace celui du catalogue, mais le code-barres,
               // le tome et l'editeur de la BnF sont conserves : ils decrivent

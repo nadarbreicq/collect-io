@@ -1,7 +1,9 @@
 // Outils : statistiques, export CSV, sauvegardes, etat des sources.
 
 import { api } from "../api.js";
+
 import {
+  chargerTypes,
   dateLisible,
   element,
   libelleSupport,
@@ -79,6 +81,9 @@ export async function afficher(racine) {
       element("h2", { texte: "Repartition" }),
       repartition("Par type", stats.par_type, (entree) => libelleType(entree.type)),
       repartition("Par support", stats.par_support, (entree) => libelleSupport(entree.support)),
+
+      element("h2", { texte: "Types d'objets" }),
+      await blocTypes(rafraichir),
 
       element("h2", { texte: "Export" }),
       element("div", { class: "carte" }, [
@@ -182,4 +187,116 @@ export async function afficher(racine) {
   } catch (erreur) {
     notifier(erreur.message, "erreur");
   }
+}
+
+/**
+ * Gestion des types d'objets.
+ *
+ * Les types integres sont livres avec l'application : leur libelle et leurs
+ * reglages restent modifiables, mais leur cle et leur existence ne le sont pas,
+ * parce que le reste du catalogue s'appuie dessus. Les types ajoutes ici se
+ * suppriment, tant qu'aucun item ne les utilise.
+ */
+async function blocTypes(rafraichir) {
+  const { types } = await api.types();
+
+  const FAMILLES = { video: "Video", papier: "Papier", autre: "Autre" };
+  const UNITES = { tome: "Tome", saison: "Saison" };
+  const VERBES = { vu: "Vu", lu: "Lu", joue: "Joue" };
+
+  const selecteur = (valeurs, courant, surChoix) =>
+    element(
+      "select",
+      { style: "width:auto", onchange: (evenement) => surChoix(evenement.target.value) },
+      Object.entries(valeurs).map(([cle, texte]) =>
+        element("option", { value: cle, texte, selected: courant === cle }),
+      ),
+    );
+
+  const ligne = (type) =>
+    element("div", { class: "ligne" }, [
+      element("div", { style: "flex:1;min-width:8rem" }, [
+        element("div", { class: "ligne-titre", texte: type.libelle }),
+        element("div", { class: "ligne-meta file-code", texte: type.cle }),
+      ]),
+      selecteur(FAMILLES, type.famille, (v) =>
+        api.modifierType(type.cle, { famille: v }).then(rafraichir),
+      ),
+      selecteur(UNITES, type.unite, (v) =>
+        api.modifierType(type.cle, { unite: v }).then(rafraichir),
+      ),
+      selecteur(VERBES, type.verbe, (v) =>
+        api.modifierType(type.cle, { verbe: v }).then(rafraichir),
+      ),
+      element("span", {
+        class: "etiquette",
+        texte: `${type.nb_items} item${type.nb_items > 1 ? "s" : ""}`,
+      }),
+      type.integre
+        ? element("span", { class: "etiquette", texte: "Integre" })
+        : element("button", {
+            class: "danger",
+            texte: "Supprimer",
+            onclick: async () => {
+              try {
+                await api.supprimerType(type.cle);
+                notifier(`Type "${type.libelle}" supprime.`, "succes");
+                rafraichir();
+              } catch (erreur) {
+                notifier(erreur.message, "erreur");
+              }
+            },
+          }),
+    ]);
+
+  const champLibelle = element("input", { type: "text", placeholder: "Nom du nouveau type" });
+  let famille = "video";
+  let unite = "tome";
+  let verbe = "vu";
+
+  return element("div", {}, [
+    element("p", {
+      class: "compteur",
+      style: "margin-top:0",
+      texte: "La famille decide des champs affiches dans une fiche, l'unite dit tome ou saison, le verbe dit vu, lu ou joue.",
+    }),
+    element("div", { class: "liste" }, types.map(ligne)),
+
+    element("div", { class: "carte", style: "margin-top:1rem" }, [
+      element("label", { texte: "Ajouter un type" }),
+      element("div", { class: "rangee", style: "gap:.4rem" }, [
+        element("div", { style: "flex:1;min-width:9rem" }, [champLibelle]),
+        selecteur(FAMILLES, famille, (v) => {
+          famille = v;
+        }),
+        selecteur(UNITES, unite, (v) => {
+          unite = v;
+        }),
+        selecteur(VERBES, verbe, (v) => {
+          verbe = v;
+        }),
+        element("button", {
+          class: "principal",
+          texte: "Ajouter",
+          onclick: async () => {
+            const libelle = champLibelle.value.trim();
+            if (!libelle) {
+              notifier("Renseignez un nom.", "erreur");
+              return;
+            }
+            try {
+              await api.creerType({ libelle, famille, unite, verbe });
+              // Les libelles de toute l'interface viennent de cette table :
+              // elle est rechargee avant de reafficher quoi que ce soit.
+              await chargerTypes();
+              notifier(`Type "${libelle}" ajoute.`, "succes");
+              rafraichir();
+            } catch (erreur) {
+              notifier(erreur.message, "erreur");
+            }
+          },
+        }),
+      ]),
+    ]),
+  ]);
 }

@@ -10,7 +10,7 @@
 // la moitie de ses albums.
 
 import { api } from "../api.js";
-import { ROLES, element, libelleRole, notifier } from "../ui.js";
+import { ROLES, element, familleDe, libelleRole, notifier } from "../ui.js";
 
 /** Roles proposes en premier selon le type, les autres restent accessibles. */
 const ROLES_PAR_TYPE = {
@@ -44,7 +44,11 @@ export function editeurIntervenants(initiaux = [], { typeCourant = () => "film" 
 
   /** Reordonne les roles selon le type, sans en retirer aucun. */
   const remplirRoles = () => {
-    const prioritaires = ROLES_PAR_TYPE[typeCourant()] ?? [];
+    const prioritaires =
+      ROLES_PAR_TYPE[typeCourant()] ??
+      (familleDe(typeCourant()) === "papier"
+        ? ["scenariste", "dessinateur", "auteur"]
+        : ["realisateur", "acteur", "scenariste", "compositeur"]);
     const ordonnes = [
       ...prioritaires,
       ...Object.keys(ROLES).filter((role) => !prioritaires.includes(role)),

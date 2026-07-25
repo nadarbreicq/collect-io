@@ -122,16 +122,59 @@ document.addEventListener("keydown", (evenement) => {
 
 // --- Libelles --------------------------------------------------------------
 
-export const TYPES = {
-  film: "Film",
-  serie: "Serie",
-  documentaire: "Documentaire",
-  spectacle: "Spectacle",
-  concert: "Concert",
-  bd: "BD",
-  manga: "Manga",
-  artbook: "Artbook",
-};
+// Types d'objets, charges depuis la base au demarrage.
+//
+// Ils etaient quatre listes figees dans ce fichier : les libelles, ceux qui se
+// lisent plutot qu'ils ne se regardent, ceux qui comptent en saisons, et ceux
+// qui sont du papier. Toutes decrivent le meme objet, elles vivent maintenant
+// dans la table `types`, ou en ajouter un ne demande plus de toucher au code.
+let TYPES_CHARGES = [];
+
+/** Charge la table des types. A appeler une fois, avant le premier rendu. */
+export async function chargerTypes() {
+  const reponse = await fetch("/api/types");
+  if (!reponse.ok) throw new Error("Types indisponibles");
+  TYPES_CHARGES = (await reponse.json()).types;
+  return TYPES_CHARGES;
+}
+
+export const typesConnus = () => TYPES_CHARGES;
+
+const typeOu = (cle, defaut) => TYPES_CHARGES.find((type) => type.cle === cle) ?? defaut;
+
+/** Libelles indexes par cle, dans l'ordre d'affichage. */
+export const TYPES = new Proxy(
+  {},
+  {
+    get: (_, cle) => typeOu(cle, null)?.libelle,
+    has: (_, cle) => Boolean(typeOu(cle, null)),
+    ownKeys: () => TYPES_CHARGES.map((type) => type.cle),
+    getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+  },
+);
+
+export const estLu = (type) => typeOu(type, {}).verbe === "lu";
+
+/** "Lu", "Vu" ou "Joue", selon le type. */
+export const libelleVu = (type) =>
+  ({ lu: "Lu", joue: "Joue", vu: "Vu" })[typeOu(type, {}).verbe ?? "vu"];
+
+/** Libelle du bouton qui bascule l'etat, selon le type et l'etat courant. */
+export function libelleBasculeVu(type, vu) {
+  const participe = (typeOu(type, {}).verbe ?? "vu") === "lu" ? "lu"
+    : (typeOu(type, {}).verbe ?? "vu") === "joue" ? "joue" : "vu";
+  return vu ? `Marquer comme non ${participe}` : `Marquer comme ${participe}`;
+}
+
+/** "Saison" ou "Tome", selon le type. */
+export const libelleTome = (type) => (typeOu(type, {}).unite === "saison" ? "Saison" : "Tome");
+
+/** Forme abregee, pour les vignettes : "S. 3" ou "T. 12". */
+export const abregeTome = (type, numero) =>
+  `${typeOu(type, {}).unite === "saison" ? "S" : "T"}. ${numero}`;
+
+/** "video", "papier" ou "autre" : decide des champs pertinents dans la fiche. */
+export const familleDe = (type) => typeOu(type, {}).famille ?? "video";
 
 export const SUPPORTS = {
   dvd: "DVD",
@@ -151,33 +194,6 @@ export const ROLES = {
   compositeur: "Compositeur",
   interprete: "Interprete",
 };
-
-// On regarde un film, on lit une BD. La base ne connait qu'une colonne `vu`,
-// mais l'interface doit parler la langue de l'objet qu'elle affiche.
-const TYPES_LUS = new Set(["bd", "manga", "artbook"]);
-
-export const estLu = (type) => TYPES_LUS.has(type);
-
-/** "Lu" ou "Vu", selon le type. */
-export const libelleVu = (type) => (estLu(type) ? "Lu" : "Vu");
-
-/** Libelle du bouton qui bascule l'etat, selon le type et l'etat courant. */
-export function libelleBasculeVu(type, vu) {
-  const participe = estLu(type) ? "lu" : "vu";
-  return vu ? `Marquer comme non ${participe}` : `Marquer comme ${participe}`;
-}
-
-// Une serie se compte en saisons, une BD en tomes. Le schema n'a qu'une colonne
-// `tome`, la notion etant la meme -- un rang dans une suite -- mais l'interface
-// doit employer le mot juste.
-const TYPES_SAISONS = new Set(["serie", "documentaire"]);
-
-/** "Saison" ou "Tome", selon le type. */
-export const libelleTome = (type) => (TYPES_SAISONS.has(type) ? "Saison" : "Tome");
-
-/** Forme abregee, pour les vignettes : "S. 3" ou "T. 12". */
-export const abregeTome = (type, numero) =>
-  `${TYPES_SAISONS.has(type) ? "S" : "T"}. ${numero}`;
 
 export const libelleType = (cle) => TYPES[cle] ?? cle;
 export const libelleSupport = (cle) => SUPPORTS[cle] ?? cle;

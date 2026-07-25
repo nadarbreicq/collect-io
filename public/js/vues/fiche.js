@@ -10,6 +10,7 @@ import {
   ROLES,
   element,
   estLu,
+  familleDe,
   fermerFenetre,
   jaquetteDe,
   libelleBasculeVu,
@@ -62,13 +63,6 @@ function champ(nom, libelle, valeur, options = {}) {
     [element("label", { texte: libelle }), saisie],
   );
 }
-
-// Une duree n'a pas de sens pour un album, une pagination n'en a pas pour un
-// Blu-ray, et le code-barres d'un livre est un ISBN. Afficher les vingt champs
-// a chaque fois noyait les quelques-uns qui comptent.
-const TYPES_PAPIER = new Set(["bd", "manga", "artbook"]);
-
-const familleDe = (type) => (TYPES_PAPIER.has(type) ? "papier" : "video");
 
 /** Un support et sa quantite, ligne modifiable. */
 function ligneSupport(entree = { support: "bluray", quantite: 1 }) {
@@ -216,11 +210,8 @@ function formulaire(
 
       return {
         titre: recherche,
-        categorie: ["bd", "manga", "artbook"].includes(type)
-          ? "livre"
-          : type === "serie"
-            ? "serie"
-            : "film",
+        categorie:
+          familleDe(type) === "papier" ? "livre" : type === "serie" ? "serie" : "film",
       };
     },
   });
@@ -492,11 +483,8 @@ function formulaire(
           ouvrirChoix({
             titreInitial: form.querySelector('[name="titre"]').value.trim(),
             propositions: [],
-            categorie: ["bd", "manga", "artbook"].includes(type)
-              ? "livre"
-              : type === "serie"
-                ? "serie"
-                : "film",
+            categorie:
+              familleDe(type) === "papier" ? "livre" : type === "serie" ? "serie" : "film",
             surChoix: remplir,
           });
         })

@@ -5,7 +5,7 @@
 // n'appelle pas le serveur. Le serveur, lui, renvoie toujours index.html, ce
 // qui permet d'ouvrir directement une adresse interne ou de la recharger.
 
-import { $, element, notifier, vider } from "./ui.js";
+import { $, chargerTypes, element, notifier, vider } from "./ui.js";
 import * as collection from "./vues/collection.js";
 import * as personnes from "./vues/personnes.js";
 import * as scan from "./vues/scan.js";
@@ -97,4 +97,9 @@ document.addEventListener("keydown", (evenement) => {
 });
 
 window.addEventListener("hashchange", router);
-router();
+
+// Les types sont charges avant le premier rendu : toutes les vues en dependent
+// pour leurs libelles, et un rendu anticipe afficherait des cles brutes.
+chargerTypes()
+  .catch((erreur) => notifier(`Types indisponibles : ${erreur.message}`, "erreur"))
+  .finally(router);

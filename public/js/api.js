@@ -56,6 +56,11 @@ export const api = {
     appeler(`/recherche${parametres({ titre, categorie })}`),
   tmdb: (id, categorie) => appeler(`/metadonnees/tmdb/${id}${parametres({ categorie })}`),
 
+  types: () => appeler("/types"),
+  creerType: (type) => appeler("/types", { methode: "POST", corps: type }),
+  modifierType: (cle, champs) => appeler(`/types/${cle}`, { methode: "PATCH", corps: champs }),
+  supprimerType: (cle) => appeler(`/types/${cle}`, { methode: "DELETE" }),
+
   sauvegardes: () => appeler("/sauvegardes"),
   sauvegarder: () => appeler("/sauvegardes", { methode: "POST" }),
 };
