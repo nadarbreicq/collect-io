@@ -16,6 +16,12 @@ import { ouvrirFiche, ouvrirNouveau } from "./fiche.js";
 
 const filtres = { q: "", type: "", support: "", vu: "", emplacement: "", tri: "titre" };
 
+// Affichage groupe par type, avec les sections repliees dont on se souvient
+// d'une visite a l'autre : sur une grosse collection, on travaille souvent sur
+// un seul type a la fois.
+let grouper = false;
+const replies = new Set();
+
 function vignette(item, rafraichir) {
   return element(
     "button",
@@ -84,11 +90,64 @@ function barreFiltres(rafraichir, emplacements) {
       ["type", "Type"],
     ]),
     element("button", {
-      class: "principal pousse",
+      class: grouper ? "principal" : "",
+      style: "margin-left:auto",
+      texte: grouper ? "Vue continue" : "Grouper par type",
+      onclick: () => {
+        grouper = !grouper;
+        rafraichir();
+      },
+    }),
+    element("button", {
+      class: "principal",
       texte: "+ Ajouter",
       onclick: () => ouvrirNouveau({}, { surEnregistrement: rafraichir }),
     }),
   ]);
+}
+
+/**
+ * Grille groupee par type, chaque section repliable.
+ *
+ * Les sections utilisent details/summary : le repli est natif, accessible au
+ * clavier, et ne demande pas une ligne de JavaScript pour fonctionner.
+ */
+function grilleGroupee(items, rafraichir) {
+  const parType = new Map();
+  for (const item of items) {
+    if (!parType.has(item.type)) parType.set(item.type, []);
+    parType.get(item.type).push(item);
+  }
+
+  // Ordre stable, celui des types declares, plutot que l'ordre d'apparition.
+  const ordonnes = Object.keys(TYPES).filter((type) => parType.has(type));
+
+  return element(
+    "div",
+    { class: "sections" },
+    ordonnes.map((type) => {
+      const lot = parType.get(type);
+
+      const section = element("details", { class: "section", open: !replies.has(type) }, [
+        element("summary", {}, [
+          element("span", { class: "section-titre", texte: libelleType(type) }),
+          element("span", { class: "etiquette", texte: String(lot.length) }),
+        ]),
+        element(
+          "div",
+          { class: "grille", style: "margin-top:1rem" },
+          lot.map((item) => vignette(item, rafraichir)),
+        ),
+      ]);
+
+      section.addEventListener("toggle", () => {
+        if (section.open) replies.delete(type);
+        else replies.add(type);
+      });
+
+      return section;
+    }),
+  );
 }
 
 export async function afficher(racine, parametres = {}) {
@@ -127,11 +186,13 @@ export async function afficher(racine, parametres = {}) {
     }
 
     racine.append(
-      element(
-        "div",
-        { class: "grille" },
-        donnees.items.map((item) => vignette(item, rafraichir)),
-      ),
+      grouper
+        ? grilleGroupee(donnees.items, rafraichir)
+        : element(
+            "div",
+            { class: "grille" },
+            donnees.items.map((item) => vignette(item, rafraichir)),
+          ),
     );
 
     if (donnees.total > donnees.items.length) {

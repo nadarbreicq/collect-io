@@ -373,6 +373,54 @@ button.discret:hover {
   background: rgba(201, 114, 26, 0.92);
 }
 
+/* --- Sections repliables ------------------------------------------------- */
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.section {
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  padding: 0.85rem 1.1rem;
+}
+
+.section > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.section > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Chevron dessine en CSS, qui pivote a l'ouverture. */
+.section > summary::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--texte-doux);
+  border-bottom: 2px solid var(--texte-doux);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  flex: none;
+  margin-right: 0.15rem;
+}
+.section[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.section-titre {
+  font-weight: 600;
+  font-size: 1.02rem;
+}
+
 /* --- Etiquettes ---------------------------------------------------------- */
 
 .etiquette {
