@@ -112,11 +112,26 @@ export async function resoudreCode(code) {
       enrichissement = await googleBooks.chercherParIsbn(propre);
       if (enrichissement) rapport.sources.push("google_books");
     } else if (tmdb.estConfigure()) {
-      enrichissement = await tmdb.enrichir(notice.titre, {
+      const resultat = await tmdb.enrichir(notice.titre, {
         categorie: "film",
         anneeIndice: notice.annee,
       });
-      if (enrichissement) rapport.sources.push("tmdb");
+
+      // Les propositions sont remontees meme quand aucune n'est retenue :
+      // l'ecran de validation peut ainsi offrir un choix plutot qu'un echec.
+      rapport.propositions = resultat.propositions;
+      rapport.confiance = resultat.score;
+
+      if (resultat.fiche) {
+        enrichissement = resultat.fiche;
+        rapport.sources.push("tmdb");
+      } else if (resultat.propositions.length > 0) {
+        rapport.aChoisir = true;
+        rapport.erreurs.push(
+          `aucune fiche TMDB ne correspond avec certitude a "${notice.titre}" ` +
+            `(meilleure ressemblance ${resultat.score}) : choisissez la bonne fiche.`,
+        );
+      }
     } else {
       rapport.erreurs.push("TMDB non configure : renseigner TMDB_API_KEY dans .env");
     }
@@ -142,7 +157,12 @@ export async function resoudreCode(code) {
 
 /** Assemble la fiche finale a partir des sources disponibles. */
 function composer(notice, enrichissement, livre, code) {
-  const titre = enrichissement?.titre || notice?.titre || null;
+  // La BnF fait foi sur le titre quand elle a repondu : c'est elle qui a
+  // identifie l'edition physique par son code-barres. L'enrichissement n'est
+  // qu'un complement, et n'est retenu ici que parce qu'il a deja passe le
+  // controle de ressemblance. Le titre de l'enrichissement reste disponible
+  // dans `titre_original` quand il differe.
+  const titre = notice?.titre || enrichissement?.titre || null;
 
   return {
     fiche: {
@@ -167,6 +187,34 @@ function composer(notice, enrichissement, livre, code) {
     },
     jaquette_url: enrichissement?.jaquette_url ?? null,
     intervenants: fusionnerIntervenants(notice?.intervenants, enrichissement?.intervenants),
+  };
+}
+
+/**
+ * Fiche complete d'une oeuvre TMDB designee a la main.
+ *
+ * Le rapprochement automatique ne pouvant etre sur a tous les coups, il faut
+ * un chemin pour dire "c'est celle-la" et recuperer alors le detail complet.
+ */
+export async function detaillerTmdb(tmdbId, categorie = "film") {
+  if (!tmdb.estConfigure()) return null;
+
+  const detail = await tmdb.detailler(tmdbId, categorie);
+  if (!detail) return null;
+
+  return {
+    fiche: {
+      titre: detail.titre,
+      titre_original: detail.titre_original,
+      annee_oeuvre: detail.annee,
+      resume: detail.resume,
+      duree_min: detail.duree_min,
+      genres: detail.genres,
+      tmdb_id: detail.tmdb_id,
+      source: "tmdb",
+    },
+    jaquette_url: detail.jaquette_url,
+    intervenants: fusionnerIntervenants(detail.intervenants),
   };
 }
 

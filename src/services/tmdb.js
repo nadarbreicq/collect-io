@@ -7,6 +7,8 @@
 // Une cle est necessaire. Sans elle, ce module se tait proprement et
 // l'application continue de fonctionner avec les seules donnees de la BnF.
 
+import { SEUIL, ressemblance } from "./similitude.js";
+
 const RACINE = "https://api.themoviedb.org/3";
 const IMAGES = "https://image.tmdb.org/t/p/w500";
 const DELAI_MS = 12000;
@@ -117,16 +119,58 @@ export async function detailler(tmdbId, categorie = "film") {
 
 /**
  * Enchaine recherche et detail : rapproche un titre connu de la meilleure
- * fiche TMDB. Retourne null si la cle manque ou si rien ne correspond.
+ * fiche TMDB.
+ *
+ * Le rapprochement est note. Prendre le premier resultat de la bonne annee
+ * sans verifier le titre menait a des erreurs silencieuses : la BnF ecrivant
+ * "Artic" (coquille pour "Arctic"), TMDB repondait par un documentaire
+ * canadien de 2019, dont le titre ecrasait ensuite celui de la BnF.
+ *
+ * Retourne toujours la liste des candidats, meme quand aucun n'est retenu :
+ * c'est l'ecran de validation qui tranche, et il a besoin des propositions
+ * pour offrir un choix plutot qu'un echec.
  */
 export async function enrichir(titre, { categorie = "film", anneeIndice = null } = {}) {
-  const candidats = await chercher(titre, { categorie, anneeIndice });
-  if (candidats.length === 0) return null;
+  // L'annee n'est deliberement PAS transmise a la recherche.
+  //
+  // Celle dont on dispose vient de la BnF : c'est l'annee de l'EDITION
+  // physique, alors que TMDB indexe l'annee de l'OEUVRE. Les deux different
+  // souvent, et de plusieurs annees. Utiliser la premiere comme filtre exclut
+  // le bon film du resultat : un Blu-ray edite en 2019 peut porter un film de
+  // 2018, et le filtre "year=2019" ne le trouve jamais.
+  //
+  // L'annee sert donc uniquement a departager les candidats, plus bas.
+  const candidats = await chercher(titre, { categorie });
+  if (candidats.length === 0) return { fiche: null, score: 0, propositions: [] };
 
-  // A annee egale, le titre le plus populaire est presque toujours le bon.
-  const meilleur = anneeIndice
-    ? (candidats.find((c) => c.annee === anneeIndice) ?? candidats[0])
-    : candidats[0];
+  const notes = candidats.map((candidat) => {
+    const surTitre = Math.max(
+      ressemblance(titre, candidat.titre),
+      ressemblance(titre, candidat.titre_original),
+    );
 
-  return detailler(meilleur.tmdb_id, categorie);
+    // Une edition parait la meme annee que l'oeuvre ou apres, jamais avant.
+    // Un ecart de deux ans reste courant, au-dela le rapprochement est douteux.
+    const ecart = anneeIndice && candidat.annee ? anneeIndice - candidat.annee : null;
+    const bonusAnnee = ecart !== null && ecart >= 0 && ecart <= 2 ? 0.1 : 0;
+
+    return { candidat, score: Math.min(surTitre + bonusAnnee, 1) };
+  });
+
+  notes.sort((a, b) => b.score - a.score);
+  const meilleur = notes[0];
+
+  const propositions = notes.map(({ candidat, score }) => ({
+    ...candidat,
+    score: Number(score.toFixed(2)),
+  }));
+
+  // Sous le seuil, on refuse d'enrichir : mieux vaut une fiche pauvre mais
+  // juste qu'une fiche riche mais fausse.
+  if (meilleur.score < SEUIL) {
+    return { fiche: null, score: meilleur.score, propositions };
+  }
+
+  const fiche = await detailler(meilleur.candidat.tmdb_id, categorie);
+  return { fiche, score: Number(meilleur.score.toFixed(2)), propositions };
 }
