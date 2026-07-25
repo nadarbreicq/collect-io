@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CollectIO</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 40rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+        line-height: 1.6;
+        color: #222;
+      }
+      h1 {
+        margin-bottom: 0.25rem;
+      }
+      .sous-titre {
+        color: #666;
+        margin-top: 0;
+      }
+      #etat {
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        padding: 1rem;
+        background: #fafafa;
+      }
+      pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>CollectIO</h1>
+    <p class="sous-titre">Catalogue de collection physique</p>
+
+    <p>
+      Squelette en place. Aucune fonctionnalite n'est encore branchee : cette
+      page verifie seulement que le serveur repond et que la base est lisible.
+    </p>
+
+    <div id="etat"><pre>Interrogation de /health...</pre></div>
+
+    <script>
+      // Le frontend ne touche jamais la base directement : il interroge l'API
+      // du backend, qui est seul a savoir ou se trouve le fichier SQLite.
+      fetch("/health")
+        .then((reponse) => reponse.json())
+        .then((donnees) => {
+          document.querySelector("#etat pre").textContent = JSON.stringify(
+            donnees,
+            null,
+            2,
+          );
+        })
+        .catch((erreur) => {
+          document.querySelector("#etat pre").textContent =
+            "Le serveur ne repond pas : " + erreur.message;
+        });
+    </script>
+  </body>
+</html>

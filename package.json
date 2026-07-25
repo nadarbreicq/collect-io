@@ -1,0 +1,21 @@
+{
+  "name": "collect-io",
+  "version": "0.1.0",
+  "description": "Catalogue personnel de collection physique : films, series, BD, mangas",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prestart": "node scripts/preparer-env.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "predev": "node scripts/preparer-env.js",
+    "dev": "node --watch --env-file-if-exists=.env src/server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.2.0",
+    "express": "^5.1.0"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
