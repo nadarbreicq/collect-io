@@ -6,14 +6,48 @@
 -- Ce fichier est rejoue a chaque demarrage. Toutes les instructions utilisent
 -- IF NOT EXISTS : sur une base deja creee, elles ne font rien.
 
+-- Types d'objets.
+--
+-- Ils etaient une contrainte CHECK figee dans la definition d'`items`. Le
+-- probleme est que SQLite ne sait pas modifier une contrainte : ajouter un type
+-- imposait de recreer la table entiere. Une table de reference rend l'ajout
+-- gratuit, tout en gardant l'integrite grace a la cle etrangere.
+--
+-- Elle porte aussi ce qui etait disperse dans le code de l'interface : la
+-- famille decide des champs pertinents, l'unite dit "tome" ou "saison", le
+-- verbe dit "vu", "lu" ou "joue".
+CREATE TABLE IF NOT EXISTS types (
+  cle      TEXT PRIMARY KEY,
+  libelle  TEXT NOT NULL,
+  famille  TEXT NOT NULL DEFAULT 'video'  CHECK (famille IN ('video','papier','autre')),
+  unite    TEXT NOT NULL DEFAULT 'tome'   CHECK (unite IN ('tome','saison')),
+  verbe    TEXT NOT NULL DEFAULT 'vu'     CHECK (verbe IN ('vu','lu','joue')),
+  rang     INTEGER NOT NULL DEFAULT 500,
+  -- Les types integres ne sont pas supprimables : des items en dependent, et
+  -- ils constituent le socle commun du catalogue.
+  integre  INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT OR IGNORE INTO types (cle, libelle, famille, unite, verbe, rang, integre) VALUES
+  ('film',         'Film',         'video',  'tome',   'vu',   10, 1),
+  ('serie',        'Serie',        'video',  'saison', 'vu',   20, 1),
+  ('documentaire', 'Documentaire', 'video',  'saison', 'vu',   30, 1),
+  ('spectacle',    'Spectacle',    'video',  'tome',   'vu',   40, 1),
+  ('concert',      'Concert',      'video',  'tome',   'vu',   50, 1),
+  ('jeu',          'Jeu video',    'autre',  'tome',   'joue', 60, 1),
+  ('bd',           'BD',           'papier', 'tome',   'lu',   70, 1),
+  ('comics',       'Comics',       'papier', 'tome',   'lu',   80, 1),
+  ('manga',        'Manga',        'papier', 'tome',   'lu',   90, 1),
+  ('livre',        'Livre',        'papier', 'tome',   'lu',  100, 1),
+  ('artbook',      'Artbook',      'papier', 'tome',   'lu',  110, 1);
+
 -- Une ligne = un objet physique. Deux editions du meme film = deux lignes.
 CREATE TABLE IF NOT EXISTS items (
   id              INTEGER PRIMARY KEY,
 
-  -- Nature de l'oeuvre
-  type            TEXT NOT NULL CHECK (type IN (
-                    'film','serie','documentaire','spectacle','concert',
-                    'bd','manga','artbook')),
+  -- Nature de l'oeuvre, rattachee a la table des types plutot qu'a une liste
+  -- figee dans la contrainte.
+  type            TEXT NOT NULL REFERENCES types(cle),
 
   -- Identification
   titre           TEXT NOT NULL,

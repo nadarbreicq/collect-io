@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import * as items from "../models/items.js";
 import * as personnes from "../models/personnes.js";
 import * as series from "../models/series.js";
+import * as typesModele from "../models/types.js";
 import * as csv from "../services/csv.js";
 import * as jaquettes from "../services/jaquettes.js";
 import * as recherche from "../services/recherche.js";
@@ -199,6 +200,38 @@ api.delete("/series/:id", (requete, reponse) => {
   if (!series.supprimer(Number(requete.params.id))) {
     return reponse.status(404).json({ erreur: "serie introuvable" });
   }
+  reponse.status(204).end();
+});
+
+// --------------------------------------------------------------------------
+// Types
+// --------------------------------------------------------------------------
+
+api.get("/types", (requete, reponse) => {
+  reponse.json({
+    types: typesModele.lister().map((type) => ({
+      ...type,
+      nb_items: typesModele.utilisation(type.cle),
+    })),
+  });
+});
+
+api.post("/types", (requete, reponse) => {
+  const cle = typesModele.creer(requete.body ?? {});
+  if (!cle) return reponse.status(400).json({ erreur: "cle et libelle obligatoires" });
+  reponse.status(201).json({ cle });
+});
+
+api.patch("/types/:cle", (requete, reponse) => {
+  if (!typesModele.modifier(requete.params.cle, requete.body ?? {})) {
+    return reponse.status(404).json({ erreur: "type introuvable ou rien a modifier" });
+  }
+  reponse.json({ modifie: true });
+});
+
+api.delete("/types/:cle", (requete, reponse) => {
+  const resultat = typesModele.supprimer(requete.params.cle);
+  if (!resultat.supprime) return reponse.status(409).json({ erreur: resultat.raison });
   reponse.status(204).end();
 });
 

@@ -4,6 +4,8 @@
 // reglages, rejoue le schema, et exporte la connexion prete a l'emploi.
 
 import Database from "better-sqlite3";
+
+import { appliquer } from "./migrations.js";
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +52,10 @@ db.pragma("journal_mode = WAL");
 // Le schema est rejoue a chaque demarrage. Toutes ses instructions sont en
 // IF NOT EXISTS : sur une base existante, l'operation ne change rien.
 db.exec(readFileSync(resolve(ICI, "schema.sql"), "utf8"));
+
+// Le schema cree ce qui manque, les migrations font evoluer ce qui existe deja.
+const migrations = appliquer(db);
+for (const nom of migrations) console.log(`Migration appliquee : ${nom}`);
 
 export const cheminBase = CHEMIN_BASE;
 

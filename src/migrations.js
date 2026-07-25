@@ -1,0 +1,108 @@
+// Migrations du schema.
+//
+// Le fichier schema.sql cree ce qui manque, mais il ne sait pas MODIFIER
+// l'existant : toutes ses instructions sont en IF NOT EXISTS. Une base deja
+// remplie garde donc ses anciennes contraintes, et c'est ici qu'on les fait
+// evoluer.
+//
+// Chaque migration est ecrite pour pouvoir etre rejouee sans dommage : elle
+// verifie d'abord si elle a lieu d'etre.
+
+/**
+ * Remplace la contrainte CHECK figee sur `items.type` par une cle etrangere
+ * vers la table `types`.
+ *
+ * SQLite ne sait pas alterer une contrainte. La seule voie est de recreer la
+ * table et d'y recopier les donnees, ce que cette fonction fait sous
+ * transaction : ou tout passe, ou rien ne bouge.
+ *
+ * Sans cela, ajouter un type resterait impossible sur une base existante :
+ * l'ancien CHECK refuserait la valeur, alors meme que la table des types la
+ * connait.
+ */
+export function typesEnTable(db) {
+  const definition = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'")
+    .get()?.sql;
+
+  // Deja migree, ou base neuve creee directement avec la cle etrangere.
+  if (!definition || !definition.includes("CHECK (type IN")) return false;
+
+  const colonnes = db
+    .prepare("SELECT name FROM pragma_table_info('items')")
+    .all()
+    .map((colonne) => colonne.name);
+
+  const liste = colonnes.join(", ");
+
+  // Les cles etrangeres sont suspendues le temps de l'operation : sans cela,
+  // supprimer l'ancienne table declencherait les suppressions en cascade de
+  // item_supports et item_personnes, qui pointent vers elle.
+  db.pragma("foreign_keys = OFF");
+
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE items_migres (
+        id              INTEGER PRIMARY KEY,
+        type            TEXT NOT NULL REFERENCES types(cle),
+        titre           TEXT NOT NULL,
+        titre_original  TEXT,
+        annee_oeuvre    INTEGER,
+        annee_edition   INTEGER,
+        ean             TEXT,
+        isbn            TEXT,
+        serie_id        INTEGER REFERENCES series(id),
+        tome            INTEGER,
+        est_coffret     INTEGER NOT NULL DEFAULT 0,
+        contenu         TEXT,
+        doublon         TEXT CHECK (doublon IN ('confirme','erreur')),
+        editeur         TEXT,
+        resume          TEXT,
+        duree_min       INTEGER,
+        nb_pages        INTEGER,
+        genres          TEXT,
+        jaquette        BLOB,
+        jaquette_mime   TEXT,
+        vu              INTEGER NOT NULL DEFAULT 0,
+        vu_le           TEXT,
+        emplacement     TEXT,
+        prete_a         TEXT,
+        notes           TEXT,
+        source          TEXT,
+        tmdb_id         INTEGER,
+        created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+
+    db.exec(`INSERT INTO items_migres (${liste}) SELECT ${liste} FROM items;`);
+    db.exec("DROP TABLE items;");
+    db.exec("ALTER TABLE items_migres RENAME TO items;");
+
+    // Les index disparaissent avec la table : ils sont recrees a l'identique.
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_items_ean    ON items(ean);
+      CREATE INDEX IF NOT EXISTS idx_items_titre  ON items(titre);
+      CREATE INDEX IF NOT EXISTS idx_items_serie  ON items(serie_id);
+    `);
+  })();
+
+  db.pragma("foreign_keys = ON");
+
+  // Verification explicite : une incoherence introduite par la recopie doit
+  // etre signalee tout de suite, pas decouverte trois semaines plus tard.
+  const anomalies = db.pragma("foreign_key_check");
+  if (anomalies.length > 0) {
+    throw new Error(
+      `Migration des types : ${anomalies.length} reference(s) incoherente(s) apres recopie.`,
+    );
+  }
+
+  return true;
+}
+
+export function appliquer(db) {
+  const faites = [];
+  if (typesEnTable(db)) faites.push("types en table de reference");
+  return faites;
+}
