@@ -74,16 +74,48 @@ function extraireAnnee(texte) {
   return trouve ? Number(trouve[1]) : null;
 }
 
+// Mots qui, juste avant un nombre final, signalent une plage et non un tome :
+// "Tomes 1 a 5", "Tomes 8 et 9" designent un coffret, dont le titre doit rester
+// entier.
+const LIAISONS = new Set(["a", "à", "et", "ou", "au", "-", "&", "/", ",", "+"]);
+
+/**
+ * Separe le numero de tome du titre.
+ *
+ * La BnF ecrit le tome a la fin du titre : "Ryle & Louis. 01". Le piege est
+ * qu'un titre peut legitimement finir par un nombre sans que ce soit un tome :
+ * "Aquablue : l'integrale. Tomes 1 a 5". Accepter un simple espace avant le
+ * nombre coupait ces titres en "Aquablue : l'integrale. Tomes 1 a".
+ *
+ * Deux garde-fous : le nombre doit etre introduit par un point ou par un mot de
+ * tomaison explicite, et le texte qui precede ne doit pas se terminer par un mot
+ * de liaison.
+ */
+export function separerTome(titreBrut) {
+  const marque =
+    titreBrut.match(/[.,]?\s*(?:tomes?|t\.|vol\.?|volumes?)\s*(\d{1,3})\s*$/i) ??
+    titreBrut.match(/\.\s*(\d{1,3})\s*$/);
+
+  if (!marque) return { titre: titreBrut, tome: null };
+
+  const avant = titreBrut.slice(0, marque.index);
+  const dernierMot = avant.trim().split(/\s+/).pop()?.toLowerCase();
+  if (dernierMot && LIAISONS.has(dernierMot)) {
+    return { titre: titreBrut, tome: null };
+  }
+
+  return {
+    titre: avant.replace(/[.,;:\s]+$/, "").trim() || titreBrut,
+    tome: Number(marque[1]),
+  };
+}
+
 function lireNotice(bloc, estLivre) {
   // La BnF colle la mention de responsabilite au titre :
   // "Arctic / Joe Penna, real., scenario ; Mads Mikkelsen, act."
   const titreBrut = (extraire(bloc, "dc:title") ?? "").split(" / ")[0].trim();
 
-  // Les tomes apparaissent dans le titre : "Ryle & Louis. 01"
-  const tome = titreBrut.match(/[.\s](\d{1,3})\s*$/);
-  const titre = (tome ? titreBrut.slice(0, tome.index) : titreBrut)
-    .replace(/[.,;:\s]+$/, "")
-    .trim();
+  const { titre, tome } = separerTome(titreBrut);
 
   // dc:creator porte le responsable principal, dc:contributor les autres.
   // Quand la fonction n'est pas precisee, cette distinction est le meilleur
@@ -114,7 +146,7 @@ function lireNotice(bloc, estLivre) {
 
   return {
     titre,
-    tome: tome ? Number(tome[1]) : null,
+    tome,
     annee: extraireAnnee(extraire(bloc, "dc:date")),
     editeur:
       (extraire(bloc, "dc:publisher") ?? "").replace(/\s*\([^)]*\)\s*$/, "").trim() || null,

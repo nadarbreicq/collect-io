@@ -19,7 +19,13 @@ const filtres = { q: "", type: "", support: "", vu: "", emplacement: "", tri: "t
 function vignette(item, rafraichir) {
   return element(
     "button",
-    { class: "vignette", onclick: () => ouvrirFiche(item.id, { surEnregistrement: rafraichir }) },
+    {
+      class: "vignette",
+      // Les titres s'affichent en entier sur plusieurs lignes, mais l'infobulle
+      // rend service sur les intitulaires tres longs des coffrets et integrales.
+      title: [item.titre, item.annee_oeuvre, item.editeur].filter(Boolean).join(" - "),
+      onclick: () => ouvrirFiche(item.id, { surEnregistrement: rafraichir }),
+    },
     [
       jaquetteDe(item),
       element("span", { class: "vignette-titre", texte: item.titre }),
