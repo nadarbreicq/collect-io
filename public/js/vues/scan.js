@@ -23,7 +23,7 @@ import {
   vider,
 } from "../ui.js";
 import { ouvrirChoix } from "./choix.js";
-import { ouvrirNouveau } from "./fiche.js";
+import { formulaireItem, ouvrirNouveau } from "./fiche.js";
 
 const file = [];
 let resultats = [];
@@ -37,7 +37,7 @@ let traitementEnCours = false;
 // "suite" : on bipe, la fiche arrive, on valide, on bipe le suivant. Plus lent
 // par article, mais on garde la main sur chacun, ce qui convient aux nouveaux
 // achats et aux cas douteux.
-let mode = "lot";
+let mode = "fiche";
 
 // Ce qui vient d'etre ajoute en mode suite, pour voir defiler son travail.
 let derniers = [];
@@ -493,9 +493,43 @@ function onglets(rendre) {
     });
 
   return element("div", { class: "rangee", style: "margin-bottom:1.25rem" }, [
-    onglet("lot", "Par lot", "Biper toute une pile, puis tout traiter et valider en bloc"),
+    onglet("fiche", "Fiche complete", "Saisir un article, avec tous ses champs"),
     onglet("suite", "A la suite", "Biper, verifier, valider, biper le suivant"),
+    onglet("lot", "Par lot", "Biper toute une pile, puis tout traiter et valider en bloc"),
   ]);
+}
+
+/**
+ * Mode "fiche complete" : le formulaire d'item, affiche dans la page.
+ *
+ * C'est exactement le formulaire de la fenetre modale, pas une copie. Il recoit
+ * seulement de quoi se terminer et se relancer dans la page au lieu de fermer
+ * une fenetre. Dupliquer ce formulaire aurait garanti qu'une correction faite
+ * d'un cote manque de l'autre.
+ */
+function rendreFiche(racine, rendre) {
+  racine.append(
+    element("p", {
+      class: "sous-titre",
+      texte: "Tous les champs, avec le remplissage automatique par code-barres ou par titre.",
+    }),
+  );
+
+  const zone = element("div", {});
+  const construire = () =>
+    formulaireItem(
+      { type: "film", supports: [] },
+      {
+        surEnregistrement: () => {},
+        // Enregistrer ou annuler repart d'un formulaire vierge : on est sur un
+        // ecran d'ajout, il n'y a rien a fermer.
+        surFin: () => zone.replaceChildren(construire()),
+        surRelance: (noeud) => zone.replaceChildren(noeud),
+      },
+    );
+
+  zone.append(construire());
+  racine.append(zone);
 }
 
 /** Mode "par lot" : la file s'accumule, le traitement vient ensuite. */
@@ -643,9 +677,11 @@ function rendreSuite(racine, rendre) {
 export async function afficher(racine) {
   const rendre = () => {
     vider(racine);
-    racine.append(element("h1", { texte: "Scanner" }), onglets(rendre));
-    if (mode === "lot") rendreLot(racine, rendre);
-    else rendreSuite(racine, rendre);
+    racine.append(element("h1", { texte: "Ajouter" }), onglets(rendre));
+
+    if (mode === "fiche") rendreFiche(racine, rendre);
+    else if (mode === "suite") rendreSuite(racine, rendre);
+    else rendreLot(racine, rendre);
   };
 
   rendre();

@@ -357,16 +357,20 @@ export async function chercherParTitre(titre, { categorie = "film" } = {}) {
 
   const propositions = [
     ...films,
-    ...notices.map((notice) => ({
-      titre: notice.titre,
-      annee: notice.annee,
-      editeur: notice.editeur,
-      // Le code-barres est ce qui distingue deux editions du meme film.
-      ean: notice.ean,
-      tome: notice.tome,
-      intervenants: notice.intervenants,
-      source: "bnf",
-    })),
+    // On ne garde que les videogrammes : la recherche porte sur un film ou une
+    // serie, pas sur le livre tire du meme titre.
+    ...notices
+      .filter((notice) => notice.estVideo)
+      .map((notice) => ({
+        titre: notice.titre,
+        annee: notice.annee,
+        editeur: notice.editeur,
+        // Le code-barres est ce qui distingue deux editions du meme film.
+        ean: notice.ean,
+        tome: notice.tome,
+        intervenants: notice.intervenants,
+        source: "bnf",
+      })),
   ];
 
   return classer(propositions, titre);

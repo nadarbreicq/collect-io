@@ -16,7 +16,8 @@ const contenu = $("#contenu");
 
 const ROUTES = [
   [/^\/?$|^\/collection$/, "collection", () => collection.afficher(contenu)],
-  [/^\/scan$/, "scan", () => scan.afficher(contenu)],
+  // `/scan` reste accepte : les liens et signets existants continuent de marcher.
+  [/^\/(ajouter|scan)$/, "scan", () => scan.afficher(contenu)],
   [/^\/series$/, "series", () => series.afficherListe(contenu)],
   [/^\/serie\/(\d+)$/, "series", (id) => series.afficherDetail(contenu, Number(id))],
   [/^\/personnes$/, "personnes", () => personnes.afficherListe(contenu)],

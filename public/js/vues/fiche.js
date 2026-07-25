@@ -1,6 +1,7 @@
 // Fiche d'un item : consultation et edition, dans la fenetre modale.
 
 import { api } from "../api.js";
+import { ouvrirChoix } from "./choix.js";
 import { editeurIntervenants } from "./intervenants.js";
 import { editeurJaquette } from "./jaquette.js";
 import {
@@ -103,7 +104,7 @@ function ligneSupport(entree = { support: "bluray", quantite: 1 }) {
  * on bipe, la fiche se remplit, on ajuste, on enregistre. Le champ garde le
  * focus des l'ouverture, le lecteur USB se comportant comme un clavier.
  */
-function blocScan(surResultat) {
+function blocScan(surResultat, surRechercheTitre) {
   const champCode = element("input", {
     type: "text",
     placeholder: "Bipez un code-barres, ou saisissez-le",
@@ -156,16 +157,38 @@ function blocScan(surResultat) {
   setTimeout(() => champCode.focus(), 60);
 
   return element("div", { class: "carte champ-large", style: "margin-bottom:.25rem" }, [
-    element("label", { texte: "Ajout rapide par code-barres" }),
+    element("label", { texte: "Remplissage automatique" }),
     element("div", { class: "rangee", style: "gap:.5rem" }, [
       element("div", { style: "flex:1" }, [champCode]),
       bouton,
+      // Le code-barres reste l'entree privilegiee, mais il echoue sur les
+      // editions absentes du depot legal : la recherche par titre doit etre a
+      // portee de main, pas seulement depuis l'ecran de scan.
+      element("button", {
+        type: "button",
+        texte: "Chercher par titre",
+        onclick: surRechercheTitre,
+      }),
     ]),
     etat,
   ]);
 }
 
-function formulaire(item, { surEnregistrement }) {
+/**
+ * Formulaire d'un item.
+ *
+ * `surFin` et `surRelance` disent comment le formulaire se termine et comment
+ * il se relance a vide. Par defaut il ferme la fenetre modale, mais l'onglet
+ * Ajouter l'affiche directement dans la page.
+ *
+ * C'est volontairement le SEUL formulaire d'item de l'application : le
+ * dupliquer pour l'afficher ailleurs garantirait qu'une correction faite d'un
+ * cote manque de l'autre.
+ */
+function formulaire(
+  item,
+  { surEnregistrement, surFin = fermerFenetre, surRelance = (noeud) => ouvrirFenetre(noeud) },
+) {
   const estNouveau = !item.id;
 
   const zoneSupports = element(
@@ -357,24 +380,14 @@ function formulaire(item, { surEnregistrement }) {
   });
   form.append(intervenants.noeud);
 
-  /** Remplit le formulaire avec une fiche obtenue par code-barres. */
-  const appliquer = (resultat, etat) => {
-    if (!resultat.trouve) {
-      // Le code reste utile meme sans fiche : son prefixe dit s'il s'agit d'un
-      // livre, ce qui pre-remplit correctement le type et le support.
-      const estLivre = Boolean(resultat.estLivre);
-      form.querySelector(`[name="${estLivre ? "isbn" : "ean"}"]`).value = resultat.code;
-      form.querySelector('[name="type"]').value = estLivre ? "bd" : "film";
-      zoneSupports.replaceChildren(
-        ligneSupport({ support: estLivre ? "papier" : "bluray", quantite: 1 }),
-      );
-      etat.textContent =
-        "Aucune source ne connait ce code. Type et support pre-remplis, le reste est a saisir.";
-      form.querySelector('[name="titre"]').focus();
-      return;
-    }
-
-    const fiche = resultat.fiche ?? {};
+  /**
+   * Remplit le formulaire depuis une fiche de metadonnees.
+   *
+   * Un seul chemin de remplissage, quelle que soit l'origine : code-barres,
+   * recherche par titre, ou choix dans une liste de propositions. Sans cela,
+   * un champ ajoute ici manquerait ailleurs.
+   */
+  const remplir = ({ fiche = {}, jaquette_url = null, intervenants: gens = [] }) => {
     const mettre = (nom, valeur) => {
       const champSaisie = form.querySelector(`[name="${nom}"]`);
       if (champSaisie && valeur !== null && valeur !== undefined && valeur !== "") {
@@ -400,9 +413,33 @@ function formulaire(item, { surEnregistrement }) {
     if (fiche.supports?.length) {
       zoneSupports.replaceChildren(...fiche.supports.map(ligneSupport));
     }
-    if (resultat.jaquette_url) jaquette.definirUrl(resultat.jaquette_url);
+    if (jaquette_url) jaquette.definirUrl(jaquette_url);
+    if (gens.length > 0) intervenants.definir(gens);
 
-    intervenants.definir(resultat.intervenants ?? []);
+    // Le type peut avoir change : les libelles et les champs pertinents suivent.
+    selecteurType.dispatchEvent(new Event("change"));
+    form.querySelector('[name="titre"]').focus();
+  };
+
+  /** Adapte un rapport de scan au remplissage commun. */
+  const appliquer = (resultat, etat) => {
+    if (!resultat.trouve) {
+      // Le code reste utile meme sans fiche : son prefixe dit s'il s'agit d'un
+      // livre, ce qui pre-remplit correctement le type et le support.
+      const estLivre = Boolean(resultat.estLivre);
+      remplir({
+        fiche: {
+          type: estLivre ? "bd" : "film",
+          [estLivre ? "isbn" : "ean"]: resultat.code,
+          supports: [{ support: estLivre ? "papier" : "bluray", quantite: 1 }],
+        },
+      });
+      etat.textContent =
+        "Aucune source ne connait ce code. Cherchez par titre, ou completez a la main.";
+      return;
+    }
+
+    remplir(resultat);
 
     const deja = resultat.deja_possede ?? [];
     etat.textContent =
@@ -411,8 +448,6 @@ function formulaire(item, { surEnregistrement }) {
       (deja.length > 0
         ? ` Deja en collection (${deja.length}) : indiquez s'il s'agit d'un vrai second exemplaire.`
         : "");
-
-    form.querySelector('[name="titre"]').focus();
   };
 
   const enregistrer = async ({ enchainer = false } = {}) => {
@@ -435,10 +470,15 @@ function formulaire(item, { surEnregistrement }) {
       // de code-barres reprend le focus et l'article suivant peut etre bipe
       // immediatement.
       if (enchainer) {
-        ouvrirFenetre(formulaire({ type: fiche.type, supports: [] }, { surEnregistrement }));
+        surRelance(
+          formulaire(
+            { type: fiche.type, supports: [] },
+            { surEnregistrement, surFin, surRelance },
+          ),
+        );
         return;
       }
-      fermerFenetre();
+      surFin();
     } catch (erreur) {
       notifier(erreur.message, "erreur");
     }
@@ -446,7 +486,21 @@ function formulaire(item, { surEnregistrement }) {
 
   return element("div", {}, [
     element("h2", { style: "margin-top:0", texte: estNouveau ? "Nouvel item" : "Modifier" }),
-    estNouveau ? blocScan(appliquer) : null,
+    estNouveau
+      ? blocScan(appliquer, () => {
+          const type = selecteurType.value;
+          ouvrirChoix({
+            titreInitial: form.querySelector('[name="titre"]').value.trim(),
+            propositions: [],
+            categorie: ["bd", "manga", "artbook"].includes(type)
+              ? "livre"
+              : type === "serie"
+                ? "serie"
+                : "film",
+            surChoix: remplir,
+          });
+        })
+      : null,
     form,
     element("div", { class: "rangee", style: "margin-top:1.25rem" }, [
       element("button", {
@@ -460,7 +514,7 @@ function formulaire(item, { surEnregistrement }) {
             onclick: () => enregistrer({ enchainer: true }),
           })
         : null,
-      element("button", { texte: "Annuler", onclick: fermerFenetre }),
+      element("button", { texte: "Annuler", onclick: () => surFin() }),
       !estNouveau
         ? element("button", {
             class: "danger pousse",
@@ -470,7 +524,7 @@ function formulaire(item, { surEnregistrement }) {
               await api.supprimerItem(item.id);
               notifier("Item supprime.", "succes");
               surEnregistrement?.(null);
-              fermerFenetre();
+              surFin();
             },
           })
         : null,

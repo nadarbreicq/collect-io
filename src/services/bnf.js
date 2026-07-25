@@ -268,7 +268,10 @@ function lireNoticeUnimarc(bloc, estLivre) {
     // Le code-barres, absent du Dublin Core, qui distingue les editions.
     ean: sousChamp(bloc, "073", "a"),
     intervenants,
-    estVideo: !estLivre,
+    // La zone 115 n'existe que sur les videogrammes. Sans ce marqueur, une
+    // recherche de film remontait "Le fabuleux ALBUM d'Amelie Poulain", qui
+    // est un livre : la BnF indexe tous ses documents dans le meme titre.
+    estVideo: /<mxc:datafield tag="115"/.test(bloc),
     source: "bnf",
   };
 }
