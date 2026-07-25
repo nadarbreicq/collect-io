@@ -114,6 +114,14 @@ disponibles depuis n'importe quelle machine apres un `git pull`.
 
 ## Regles absolues
 
+- **Ne jamais supprimer de donnees de la base reelle.** Les verifications passent par une
+  base jetable, en lancant le serveur avec `DB_PATH` pointant vers un fichier temporaire :
+
+      DB_PATH=/tmp/collectio-test.db node --env-file-if-exists=.env src/server.js
+
+  Un nettoyage en masse du type "supprimer tous les items pour laisser la base propre"
+  est interdit : il efface aussi ce que l'utilisateur a saisi entre-temps. C'est arrive,
+  et la sauvegarde disponible datait d'un moment ou la base etait deja vide.
 - Le fichier SQLite ne se trouve JAMAIS dans le depot. Il vit dans un dossier separe en
   local, dans un volume Docker en production.
 - Les cles d'API restent cote serveur. Le frontend ne recoit jamais de cle : il appelle
