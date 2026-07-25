@@ -52,21 +52,47 @@ export function notifier(message, genre = "") {
 
 let fermetureEnCours = null;
 
-export function ouvrirFenetre(contenu) {
-  const fenetre = $("#fenetre");
-  vider($("#fenetre-contenu")).append(contenu);
-  fenetre.hidden = false;
+// Contenu mis de cote par une fenetre empilee, a remettre en place quand elle
+// se referme. Les noeuds detaches conservent leurs ecouteurs et l'etat des
+// champs : le formulaire retrouve exactement l'etat qu'il avait.
+let contenuMisDeCote = null;
+
+/**
+ * Affiche un contenu dans la fenetre modale.
+ *
+ * `empiler` sert aux ecrans ouverts PAR-DESSUS un autre, comme la prise de
+ * photo lancee depuis le formulaire d'un item. Sans cela, refermer l'ecran du
+ * dessus emporterait le formulaire avec lui, et la saisie en cours serait
+ * perdue.
+ */
+export function ouvrirFenetre(contenu, { empiler = false } = {}) {
+  const boite = $("#fenetre-contenu");
+
+  contenuMisDeCote = empiler && boite.childNodes.length > 0 ? [...boite.childNodes] : null;
+
+  vider(boite).append(contenu);
+  $("#fenetre").hidden = false;
   document.body.style.overflow = "hidden";
 }
 
 export function fermerFenetre() {
+  const boite = $("#fenetre-contenu");
+
+  // Une fenetre empilee se referme sur celle du dessous, elle ne ferme pas tout.
+  if (contenuMisDeCote) {
+    const aRemettre = contenuMisDeCote;
+    contenuMisDeCote = null;
+    vider(boite).append(...aRemettre);
+    return;
+  }
+
   $("#fenetre").hidden = true;
   document.body.style.overflow = "";
 
   // Le contenu est vide, pas seulement masque : sans cela les images de
   // l'ecran precedent restent chargees en memoire et dans le document, et un
   // selecteur portant sur la page ramasse des elements invisibles.
-  vider($("#fenetre-contenu"));
+  vider(boite);
 
   if (fermetureEnCours) {
     const rappel = fermetureEnCours;
