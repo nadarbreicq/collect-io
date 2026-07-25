@@ -62,6 +62,12 @@ export function ouvrirFenetre(contenu) {
 export function fermerFenetre() {
   $("#fenetre").hidden = true;
   document.body.style.overflow = "";
+
+  // Le contenu est vide, pas seulement masque : sans cela les images de
+  // l'ecran precedent restent chargees en memoire et dans le document, et un
+  // selecteur portant sur la page ramasse des elements invisibles.
+  vider($("#fenetre-contenu"));
+
   if (fermetureEnCours) {
     const rappel = fermetureEnCours;
     fermetureEnCours = null;

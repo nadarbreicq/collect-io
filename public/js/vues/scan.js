@@ -17,11 +17,11 @@ import {
   SUPPORTS,
   TYPES,
   element,
-  libelleType,
   messageVide,
   notifier,
   vider,
 } from "../ui.js";
+import { ouvrirChoix } from "./choix.js";
 import { ouvrirNouveau } from "./fiche.js";
 
 const file = [];
@@ -96,7 +96,17 @@ function listeFile(rendre) {
           rendre();
           try {
             const reponse = await api.scannerLot(file);
-            resultats = reponse.resultats;
+
+            // L'etat d'affichage est fixe des l'arrivee des resultats, et non
+            // au moment de construire chaque carte : la barre de selection est
+            // rendue avant les cartes, et comptait donc des cases encore
+            // indefinies.
+            resultats = reponse.resultats.map((resultat) => ({
+              ...resultat,
+              selectionne: Boolean(resultat.trouve) && !resultat.aChoisir,
+              typeChoisi: resultat.fiche?.type ?? "film",
+              supportChoisi: resultat.fiche?.supports?.[0]?.support ?? "bluray",
+            }));
             file.length = 0;
             const trouves = resultats.filter((r) => r.trouve).length;
             notifier(
@@ -140,6 +150,18 @@ function listeFile(rendre) {
   ]);
 }
 
+/** Fabrique la fiche a envoyer a l'API pour un resultat donne. */
+function fichePourAjout(resultat) {
+  return {
+    ...resultat.fiche,
+    type: resultat.typeChoisi ?? resultat.fiche.type,
+    supports: [{ support: resultat.supportChoisi ?? resultat.fiche.supports?.[0]?.support ?? "bluray", quantite: 1 }],
+    intervenants: resultat.intervenants,
+    jaquette_url: resultat.jaquette_url,
+    doublon: (resultat.deja_possede ?? []).length > 0 ? "confirme" : null,
+  };
+}
+
 /** Un resultat du traitement par lot, pret a etre valide ou corrige. */
 function carteCandidat(resultat, rendre) {
   const retirer = () => {
@@ -159,9 +181,30 @@ function carteCandidat(resultat, rendre) {
         }),
         element("div", { class: "rangee" }, [
           element("button", {
-            class: "discret",
             texte: "Chercher par titre",
-            onclick: () => rechercheParTitre(resultat, rendre),
+            onclick: () =>
+              ouvrirChoix({
+                titreInitial: "",
+                propositions: [],
+                categorie: "film",
+                surChoix: (choisi) => {
+                  resultat.trouve = true;
+                  resultat.aChoisir = false;
+                  resultat.confiance = 1;
+                  resultat.sources = [choisi.fiche.source];
+                  resultat.erreurs = [];
+                  resultat.fiche = {
+                    type: "film",
+                    ...choisi.fiche,
+                    ean: resultat.code,
+                    supports: [{ support: "bluray", quantite: 1 }],
+                  };
+                  resultat.jaquette_url = choisi.jaquette_url ?? null;
+                  resultat.intervenants = choisi.intervenants ?? [];
+                  resultat.selectionne = true;
+                  rendre();
+                },
+              }),
           }),
           element("button", {
             class: "discret",
@@ -179,34 +222,60 @@ function carteCandidat(resultat, rendre) {
   }
 
   const fiche = resultat.fiche;
+  resultat.typeChoisi ??= fiche.type;
+  resultat.supportChoisi ??= fiche.supports?.[0]?.support ?? "bluray";
 
   const selecteurType = element(
     "select",
-    { style: "width:auto" },
+    {
+      style: "width:auto",
+      onchange: (evenement) => {
+        resultat.typeChoisi = evenement.target.value;
+      },
+    },
     Object.entries(TYPES).map(([cle, texte]) =>
-      element("option", { value: cle, texte, selected: fiche.type === cle }),
+      element("option", { value: cle, texte, selected: resultat.typeChoisi === cle }),
     ),
   );
 
   const selecteurSupport = element(
     "select",
-    { style: "width:auto" },
+    {
+      style: "width:auto",
+      onchange: (evenement) => {
+        resultat.supportChoisi = evenement.target.value;
+      },
+    },
     Object.entries(SUPPORTS).map(([cle, texte]) =>
-      element("option", {
-        value: cle,
-        texte,
-        selected: fiche.supports?.[0]?.support === cle,
-      }),
+      element("option", { value: cle, texte, selected: resultat.supportChoisi === cle }),
     ),
   );
 
   const deja = resultat.deja_possede ?? [];
 
-  return element("div", { class: "candidat" }, [
-    element("div", { class: "candidat-image" }, [
-      resultat.jaquette_url
-        ? element("img", { src: resultat.jaquette_url, alt: "", loading: "lazy" })
-        : null,
+  // Un doute sur l'identification se signale visuellement : la case n'est pas
+  // cochee d'office, pour qu'un ajout en masse ne fasse pas entrer une fiche
+  // douteuse sans qu'on l'ait regardee.
+  const douteux = Boolean(resultat.aChoisir);
+  resultat.selectionne ??= !douteux;
+
+  return element("div", { class: `candidat${douteux ? " rejete" : ""}` }, [
+    element("div", { style: "display:flex;flex-direction:column;gap:.5rem" }, [
+      element("input", {
+        type: "checkbox",
+        checked: resultat.selectionne,
+        style: "width:auto",
+        title: "Inclure dans l'ajout groupe",
+        onchange: (evenement) => {
+          resultat.selectionne = evenement.target.checked;
+          rendre();
+        },
+      }),
+      element("div", { class: "candidat-image" }, [
+        resultat.jaquette_url
+          ? element("img", { src: resultat.jaquette_url, alt: "", loading: "lazy" })
+          : element("div", { class: "vignette-absente", texte: "Sans jaquette" }),
+      ]),
     ]),
 
     element("div", {}, [
@@ -224,6 +293,12 @@ function carteCandidat(resultat, rendre) {
           .join(" - "),
       }),
 
+      douteux
+        ? element("p", { class: "etiquette alerte", style: "margin:0 0 .4rem" }, [
+            `Identification incertaine (ressemblance ${Math.round((resultat.confiance ?? 0) * 100)} %). Verifiez la fiche avant d'ajouter.`,
+          ])
+        : null,
+
       deja.length > 0
         ? element("p", { class: "etiquette alerte", style: "margin:0 0 .4rem" }, [
             `Deja en collection (${deja.length}). Confirmez s'il s'agit d'un vrai second exemplaire.`,
@@ -240,14 +315,7 @@ function carteCandidat(resultat, rendre) {
         onclick: async (evenement) => {
           evenement.target.disabled = true;
           try {
-            await api.creerItem({
-              ...fiche,
-              type: selecteurType.value,
-              supports: [{ support: selecteurSupport.value, quantite: 1 }],
-              intervenants: resultat.intervenants,
-              jaquette_url: resultat.jaquette_url,
-              doublon: deja.length > 0 ? "confirme" : null,
-            });
+            await api.creerItem(fichePourAjout(resultat));
             notifier(`"${fiche.titre}" ajoute a la collection.`, "succes");
             retirer();
           } catch (erreur) {
@@ -257,14 +325,49 @@ function carteCandidat(resultat, rendre) {
         },
       }),
       element("button", {
+        class: douteux ? "" : "discret",
+        texte: "Choisir la fiche",
+        onclick: () =>
+          ouvrirChoix({
+            titreInitial: fiche.titre ?? "",
+            propositions: resultat.propositions ?? [],
+            categorie: ["bd", "manga", "artbook"].includes(resultat.typeChoisi)
+              ? "livre"
+              : "film",
+            surChoix: (choisi) => {
+              // Le titre choisi remplace celui du catalogue, mais le code-barres,
+              // le tome et l'editeur de la BnF sont conserves : ils decrivent
+              // l'exemplaire possede, pas l'oeuvre.
+              resultat.fiche = {
+                ...resultat.fiche,
+                ...choisi.fiche,
+                ean: resultat.fiche.ean,
+                isbn: resultat.fiche.isbn,
+                tome: resultat.fiche.tome,
+                annee_edition: resultat.fiche.annee_edition,
+                editeur: resultat.fiche.editeur ?? choisi.fiche.editeur,
+              };
+              resultat.jaquette_url = choisi.jaquette_url ?? resultat.jaquette_url;
+              resultat.intervenants = choisi.intervenants?.length
+                ? choisi.intervenants
+                : resultat.intervenants;
+              resultat.aChoisir = false;
+              resultat.confiance = 1;
+              resultat.sources = [...new Set([...resultat.sources, choisi.fiche.source])];
+              resultat.selectionne = true;
+              rendre();
+            },
+          }),
+      }),
+      element("button", {
         class: "discret",
         texte: "Corriger",
         onclick: () =>
           ouvrirNouveau(
             {
-              ...fiche,
-              type: selecteurType.value,
-              supports: [{ support: selecteurSupport.value, quantite: 1 }],
+              ...resultat.fiche,
+              type: resultat.typeChoisi,
+              supports: [{ support: resultat.supportChoisi, quantite: 1 }],
               intervenants: resultat.intervenants,
               jaquette_url: resultat.jaquette_url,
             },
@@ -276,36 +379,84 @@ function carteCandidat(resultat, rendre) {
   ]);
 }
 
-/** Repli quand le code-barres ne donne rien : recherche par titre. */
-async function rechercheParTitre(resultat, rendre) {
-  const titre = prompt("Titre a rechercher :", "");
-  if (!titre) return;
+/** Barre d'actions groupees au-dessus de la liste a valider. */
+function barreSelection(rendre) {
+  const valides = resultats.filter((resultat) => resultat.trouve);
+  const choisis = valides.filter((resultat) => resultat.selectionne);
+  const douteux = valides.filter((resultat) => resultat.aChoisir).length;
 
-  try {
-    const { resultats: propositions } = await api.chercherTitre(titre, "film");
-    if (propositions.length === 0) {
-      notifier("Aucune proposition pour ce titre.", "");
-      return;
+  const ajouterEnMasse = async (evenement) => {
+    evenement.target.disabled = true;
+
+    let ajoutes = 0;
+    const echecs = [];
+
+    // En serie, pas en parallele : chaque ajout ecrit dans trois tables, et
+    // rien ne justifie de saturer la base pour gagner quelques millisecondes.
+    for (const resultat of choisis) {
+      try {
+        await api.creerItem(fichePourAjout(resultat));
+        resultats = resultats.filter((autre) => autre !== resultat);
+        ajoutes += 1;
+      } catch (erreur) {
+        echecs.push(`${resultat.fiche.titre} : ${erreur.message}`);
+      }
     }
-    resultat.trouve = true;
-    resultat.sources = [propositions[0].source ?? "recherche"];
-    resultat.jaquette_url = propositions[0].jaquette_url ?? null;
-    resultat.fiche = {
-      type: "film",
-      titre: propositions[0].titre,
-      annee_oeuvre: propositions[0].annee ?? null,
-      editeur: propositions[0].editeur ?? null,
-      resume: propositions[0].resume ?? null,
-      tmdb_id: propositions[0].tmdb_id ?? null,
-      ean: resultat.code,
-      supports: [{ support: "bluray", quantite: 1 }],
-    };
-    resultat.intervenants = [];
+
+    notifier(
+      `${ajoutes} item${ajoutes > 1 ? "s" : ""} ajoute${ajoutes > 1 ? "s" : ""}` +
+        (echecs.length > 0 ? `, ${echecs.length} en echec` : "."),
+      echecs.length > 0 ? "erreur" : "succes",
+    );
+    for (const echec of echecs) notifier(echec, "erreur");
+
     rendre();
-  } catch (erreur) {
-    notifier(erreur.message, "erreur");
-  }
+  };
+
+  return element("div", { class: "carte", style: "margin-bottom:1rem" }, [
+    element("div", { class: "rangee" }, [
+      element("strong", {
+        texte: `${choisis.length} selectionne${choisis.length > 1 ? "s" : ""} sur ${valides.length}`,
+      }),
+      douteux > 0
+        ? element("span", {
+            class: "etiquette alerte",
+            texte: `${douteux} identification${douteux > 1 ? "s" : ""} incertaine${douteux > 1 ? "s" : ""}, non cochee${douteux > 1 ? "s" : ""}`,
+          })
+        : null,
+
+      element("button", {
+        class: "pousse",
+        texte: "Tout selectionner",
+        onclick: () => {
+          for (const resultat of valides) resultat.selectionne = true;
+          rendre();
+        },
+      }),
+      element("button", {
+        texte: "Ne rien selectionner",
+        onclick: () => {
+          for (const resultat of valides) resultat.selectionne = false;
+          rendre();
+        },
+      }),
+      element("button", {
+        class: "principal",
+        texte: `Ajouter la selection (${choisis.length})`,
+        disabled: choisis.length === 0,
+        onclick: ajouterEnMasse,
+      }),
+    ]),
+    douteux > 0
+      ? element("p", {
+          class: "compteur",
+          style: "margin:.6rem 0 0",
+          texte: "Les fiches incertaines ne sont pas cochees d'office : un ajout groupe ne doit pas faire entrer dans le catalogue une identification que personne n'a regardee.",
+        })
+      : null,
+  ]);
 }
+
 
 export async function afficher(racine) {
   const rendre = () => {
@@ -330,6 +481,7 @@ export async function afficher(racine) {
           style: "margin-top:-.5rem",
           texte: "Aucune source ne resout la totalite des codes-barres : cette etape de validation fait partie du fonctionnement normal.",
         }),
+        barreSelection(rendre),
         element(
           "div",
           { class: "liste" },
