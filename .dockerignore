@@ -1,0 +1,29 @@
+# Ce qui ne doit pas entrer dans l'image.
+#
+# Sans ce fichier, `docker build` envoie tout le dossier au moteur Docker :
+# c'est plus lent, et surtout cela ferait entrer dans l'image des elements qui
+# n'ont rien a y faire, a commencer par les secrets.
+
+.git
+.gitignore
+node_modules
+private
+docs
+.claude
+
+# Secrets : la configuration rclone est montee en volume, jamais copiee.
+.env
+.env.*
+!.env.example
+rclone.conf
+
+# Bases et sauvegardes : elles vivent dans un volume.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+data
+backups
+
+*.md
+!README.md
