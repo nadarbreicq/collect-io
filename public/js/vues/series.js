@@ -47,17 +47,44 @@ function formulaireSerie(serie, rafraichir) {
   });
   const terminee = element("input", { type: "checkbox", checked: Boolean(serie.terminee), style: "width:auto" });
 
+  // `serie.type` est ici le type EFFECTIF, deduit des items quand rien n'a ete
+  // impose. Pour savoir si l'utilisateur avait choisi, c'est `type_impose` qui
+  // fait foi : la valeur vide signifie "laisse l'application decider".
+  const type = element(
+    "select",
+    {},
+    [
+      element("option", {
+        value: "",
+        texte: "Automatique, d'apres les items",
+        selected: !serie.type_impose,
+      }),
+      ...Object.entries(TYPES).map(([cle, texte]) =>
+        element("option", { value: cle, texte, selected: serie.type_impose === cle }),
+      ),
+    ],
+  );
+
   return element("div", {}, [
     element("h2", { style: "margin-top:0", texte: "Modifier la serie" }),
     element("div", { class: "champs" }, [
       element("div", { class: "champ-large" }, [element("label", { texte: "Nom" }), nom]),
       element("div", {}, [
-        element("label", { texte: "Nombre total de tomes" }),
+        element("label", { texte: "Type" }),
+        type,
+        element("p", {
+          class: "compteur",
+          style: "margin:.3rem 0 0",
+          texte: `En automatique, la serie prend le type de ses items (actuellement ${libelleType(serie.type ?? "-")}).`,
+        }),
+      ]),
+      element("div", {}, [
+        element("label", { texte: `Nombre total de ${libelleTome(serie.type).toLowerCase()}s` }),
         total,
         element("p", {
           class: "compteur",
           style: "margin:.3rem 0 0",
-          texte: "Renseigne, il permet de detecter les tomes manquants apres le dernier possede.",
+          texte: "Renseigne, il permet de detecter ceux qui manquent apres le dernier possede.",
         }),
       ]),
       element("div", {}, [
@@ -75,6 +102,9 @@ function formulaireSerie(serie, rafraichir) {
         onclick: async () => {
           await api.modifierSerie(serie.id, {
             nom: nom.value.trim(),
+            // Vide signifie "automatique" : la colonne repasse a NULL et le
+            // type redevient celui des items.
+            type: type.value || null,
             nb_tomes_total: total.value === "" ? null : Number(total.value),
             terminee: terminee.checked,
           });
@@ -144,10 +174,10 @@ function vignetteSerie(serie) {
 
 export async function afficherListe(racine) {
   vider(racine).append(
-    element("h1", { texte: "Series" }),
+    element("h1", { texte: "Collections" }),
     element("p", {
       class: "sous-titre",
-      texte: "Regroupement des tomes et des saisons, et suivi des manques.",
+      texte: "Vos series et sagas, regroupees par tome ou par saison, avec le suivi des manques.",
     }),
   );
 
@@ -157,7 +187,7 @@ export async function afficherListe(racine) {
     if (series.length === 0) {
       racine.append(
         messageVide(
-          "Aucune serie",
+          "Aucune collection",
           "Renseignez le champ Serie sur un item pour creer un regroupement.",
         ),
       );

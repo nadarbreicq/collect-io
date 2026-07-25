@@ -119,7 +119,7 @@ api.post(
 
     // Un nom de serie suffit : elle est creee si elle n'existe pas encore.
     if (fiche.serie_nom) {
-      fiche.serie_id = series.trouverOuCreer(fiche.serie_nom, fiche.type);
+      fiche.serie_id = series.trouverOuCreer(fiche.serie_nom);
       delete fiche.serie_nom;
     }
 

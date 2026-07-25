@@ -2,16 +2,25 @@
 
 import { db } from "../db.js";
 
-export function trouverOuCreer(nom, type = null) {
+/**
+ * Retourne l'identifiant d'une serie, en la creant si besoin.
+ *
+ * Le type n'est deliberement PAS enregistre a la creation. Il l'etait, et cela
+ * produisait des series mal classees : le type venait de l'item au moment du
+ * scan, souvent encore range par defaut, et corriger l'item ensuite ne
+ * corrigeait pas la serie. Un coffret de serie televisee restait dans les films.
+ *
+ * Le type est donc deduit des items, sauf si l'utilisateur en impose un
+ * explicitement depuis la fiche de la serie.
+ */
+export function trouverOuCreer(nom) {
   const propre = String(nom).trim();
   if (!propre) return null;
 
   const existant = db.prepare("SELECT id FROM series WHERE nom = ?").get(propre);
   if (existant) return existant.id;
 
-  return Number(
-    db.prepare("INSERT INTO series (nom, type) VALUES (?, ?)").run(propre, type).lastInsertRowid,
-  );
+  return Number(db.prepare("INSERT INTO series (nom) VALUES (?)").run(propre).lastInsertRowid);
 }
 
 /**
@@ -26,7 +35,17 @@ export function trouverOuCreer(nom, type = null) {
  *    puisqu'il n'y a aucun trou apres le dernier tome possede.
  */
 export function manques(serieId) {
-  const serie = db.prepare("SELECT * FROM series WHERE id = ?").get(serieId);
+  // Meme regle que dans lister() : le type impose gagne, sinon celui des items.
+  const serie = db
+    .prepare(
+      `SELECT s.*, s.type AS type_impose,
+              COALESCE(s.type, (
+                SELECT type FROM items WHERE serie_id = s.id
+                 GROUP BY type ORDER BY count(*) DESC LIMIT 1
+              )) AS type
+         FROM series s WHERE s.id = ?`,
+    )
+    .get(serieId);
   if (!serie) return null;
 
   const tomes = db
@@ -61,11 +80,15 @@ export function manques(serieId) {
 export function lister() {
   const series = db
     .prepare(
-      `SELECT s.*, count(i.id) AS nb_items, max(i.tome) AS dernier_tome,
+      `SELECT s.*, s.type AS type_impose, count(i.id) AS nb_items, max(i.tome) AS dernier_tome,
 
-              -- Type reel de la serie : celui declare, sinon le type dominant
-              -- parmi ses items. Une serie creee a la volee depuis un scan
-              -- n'a pas toujours le sien.
+              -- Type de la serie : celui impose a la main s'il existe, sinon
+              -- celui qui domine parmi ses items.
+              --
+              -- La colonne n'est plus renseignee automatiquement a la creation :
+              -- elle l'etait, avec le type de l'item au moment du scan, et
+              -- corriger l'item ensuite ne corrigeait pas la serie. Une valeur
+              -- presente signifie donc desormais un choix delibere.
               COALESCE(s.type, (
                 SELECT type FROM items WHERE serie_id = s.id
                  GROUP BY type ORDER BY count(*) DESC LIMIT 1
