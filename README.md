@@ -38,6 +38,8 @@ compte pour deux entrees ; un coffret integrale compte pour une seule.
   codes-barres.
 - **TMDB** : enrichissement des films et series (jaquette, casting, resume).
 - **Google Books** : enrichissement des BD, mangas et artbooks.
+- **Open Library** : dernier recours pour les livres, gratuite et sans cle. Prend le
+  relais quand Google Books repond 429, ce qui arrive des les premiers lots sans cle.
 
 ## Structure
 

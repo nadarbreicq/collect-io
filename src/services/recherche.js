@@ -18,6 +18,7 @@
 
 import * as bnf from "./bnf.js";
 import * as googleBooks from "./googleBooks.js";
+import * as openLibrary from "./openLibrary.js";
 import * as tmdb from "./tmdb.js";
 import { estIsbn, estValide, normaliser } from "./codes.js";
 
@@ -81,17 +82,24 @@ export async function resoudreCode(code) {
   }
 
   // Sans identification prealable, il n'y a rien a enrichir : ni TMDB ni
-  // Google Books ne savent partir d'un code-barres.
+  // Google Books ne savent partir d'un code-barres. Pour un livre, deux autres
+  // sources acceptent cependant un ISBN et peuvent servir d'identification a
+  // elles seules.
   if (!notice) {
     if (livre) {
-      try {
-        const volume = await googleBooks.chercherParIsbn(propre);
-        if (volume) {
-          rapport.sources.push("google_books");
-          return { ...rapport, trouve: true, ...composer(null, volume, livre, propre) };
+      for (const [nom, chercher] of [
+        ["google_books", googleBooks.chercherParIsbn],
+        ["open_library", openLibrary.chercherParIsbn],
+      ]) {
+        try {
+          const volume = await chercher(propre);
+          if (volume?.titre) {
+            rapport.sources.push(nom);
+            return { ...rapport, trouve: true, ...composer(null, volume, livre, propre) };
+          }
+        } catch (erreur) {
+          rapport.erreurs.push(`${nom} indisponible : ${erreur.message}`);
         }
-      } catch (erreur) {
-        rapport.erreurs.push(`Google Books indisponible : ${erreur.message}`);
       }
     }
     rapport.erreurs.push("aucune source ne connait ce code");
@@ -116,7 +124,20 @@ export async function resoudreCode(code) {
     rapport.erreurs.push(`enrichissement impossible : ${erreur.message}`);
   }
 
-  return { ...rapport, trouve: true, ...composer(notice, enrichissement, livre, propre) };
+  const compose = composer(notice, enrichissement, livre, propre);
+
+  // Dernier recours pour les couvertures de livres : Open Library, gratuite et
+  // sans cle. Utile surtout quand Google Books a rendu la main sur un quota
+  // epuise, ce qui arrive des les premiers lots sans cle d'API.
+  if (livre && !compose.jaquette_url) {
+    const image = await openLibrary.couverture(propre);
+    if (image) {
+      compose.jaquette_url = image;
+      rapport.sources.push("open_library");
+    }
+  }
+
+  return { ...rapport, trouve: true, ...compose };
 }
 
 /** Assemble la fiche finale a partir des sources disponibles. */

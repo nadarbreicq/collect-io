@@ -101,6 +101,12 @@ qu'aucune API ne peut savoir (emplacement dans la maison, doublon assume, etat).
 | BnF, catalogue general (API SRU) | Resoudre un EAN ou un ISBN en titre/annee/auteur | Aucune | Depot legal francais : tres bonne sur les editions commercialisees en France, nulle sur les imports |
 | TMDB | Enrichir films et series : jaquette, casting, resume, genres | Oui, gratuite | Internationale, excellente, mais ne connait PAS les codes-barres |
 | Google Books | Enrichir BD et mangas : couverture, resume, pagination | Recommandee (quota par IP sans cle) | Bonne via ISBN |
+| Open Library | Dernier recours pour les livres : titre, auteur, couverture | Aucune | Faible sur les BD et mangas francais, correcte sur les romans courants |
+
+Ordre d'appel pour un ISBN : BnF, puis Google Books, puis Open Library. Chacune ne
+comble que ce qui manque encore. Sans cle Google Books, le quota par adresse IP est
+epuise des les premiers lots et repond 429 : c'est precisement le cas ou Open Library
+prend le relais, ce qui justifie sa presence malgre sa couverture limitee.
 
 Le point important : **TMDB n'a aucune recherche par code-barres**. Un EAN identifie une
 edition commerciale (un produit d'un editeur), pas une oeuvre. C'est la BnF qui fait le pont
