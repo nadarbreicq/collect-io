@@ -1,0 +1,320 @@
+// Fiche d'un item : consultation et edition, dans la fenetre modale.
+
+import { api } from "../api.js";
+import {
+  SUPPORTS,
+  TYPES,
+  ROLES,
+  element,
+  fermerFenetre,
+  jaquetteDe,
+  libelleRole,
+  libelleType,
+  notifier,
+  ouvrirFenetre,
+  resumerSupports,
+} from "../ui.js";
+
+function champ(nom, libelle, valeur, options = {}) {
+  const commun = { name: nom, value: valeur ?? "" };
+
+  const saisie =
+    options.type === "zone"
+      ? element("textarea", { ...commun, texte: valeur ?? "" })
+      : options.choix
+        ? element(
+            "select",
+            { name: nom },
+            [
+              options.vide !== false ? element("option", { value: "", texte: "-" }) : null,
+              ...Object.entries(options.choix).map(([cle, texte]) =>
+                element("option", { value: cle, texte, selected: String(valeur) === cle }),
+              ),
+            ],
+          )
+        : element("input", { ...commun, type: options.type ?? "text" });
+
+  return element("div", { class: options.large ? "champ-large" : "" }, [
+    element("label", { texte: libelle }),
+    saisie,
+  ]);
+}
+
+/** Un support et sa quantite, ligne modifiable. */
+function ligneSupport(entree = { support: "bluray", quantite: 1 }) {
+  const ligne = element("div", { class: "rangee", style: "gap:.4rem" }, [
+    element(
+      "select",
+      { class: "support-nom", style: "width:auto" },
+      Object.entries(SUPPORTS).map(([cle, texte]) =>
+        element("option", { value: cle, texte, selected: entree.support === cle }),
+      ),
+    ),
+    element("input", {
+      class: "support-quantite",
+      type: "number",
+      min: "1",
+      value: entree.quantite ?? 1,
+      style: "width:5rem",
+    }),
+    element("button", {
+      type: "button",
+      class: "discret",
+      texte: "Retirer",
+      onclick: () => ligne.remove(),
+    }),
+  ]);
+  return ligne;
+}
+
+function formulaire(item, { surEnregistrement }) {
+  const estNouveau = !item.id;
+
+  const zoneSupports = element(
+    "div",
+    { class: "liste", style: "gap:.4rem" },
+    (item.supports?.length ? item.supports : [{ support: "bluray", quantite: 1 }]).map(
+      ligneSupport,
+    ),
+  );
+
+  const form = element("form", { class: "champs" }, [
+    champ("titre", "Titre", item.titre, { large: true }),
+    champ("type", "Type", item.type ?? "film", { choix: TYPES, vide: false }),
+    champ("annee_oeuvre", "Annee de l'oeuvre", item.annee_oeuvre, { type: "number" }),
+    champ("annee_edition", "Annee de l'edition", item.annee_edition, { type: "number" }),
+    champ("titre_original", "Titre original", item.titre_original),
+    champ("editeur", "Editeur", item.editeur),
+    champ("ean", "Code-barres EAN", item.ean),
+    champ("isbn", "ISBN", item.isbn),
+    champ("serie_nom", "Serie", item.serie?.nom),
+    champ("tome", "Tome", item.tome, { type: "number" }),
+    champ("duree_min", "Duree (min)", item.duree_min, { type: "number" }),
+    champ("nb_pages", "Pages", item.nb_pages, { type: "number" }),
+    champ("emplacement", "Emplacement", item.emplacement),
+    champ("prete_a", "Prete a", item.prete_a),
+    champ("vu_le", "Vu ou lu le", item.vu_le?.slice(0, 10), { type: "date" }),
+    champ("doublon", "Doublon", item.doublon, {
+      choix: { confirme: "Vrai doublon", erreur: "Erreur de saisie" },
+    }),
+
+    element("div", { class: "champ-large" }, [
+      element("label", { texte: "Supports" }),
+      zoneSupports,
+      element("button", {
+        type: "button",
+        class: "discret",
+        texte: "+ Ajouter un support",
+        onclick: () => zoneSupports.append(ligneSupport()),
+      }),
+    ]),
+
+    element("div", { class: "champ-large" }, [
+      element("label", {}, []),
+      element("label", { style: "display:flex;gap:.5rem;align-items:center;font-size:.95rem" }, [
+        element("input", {
+          type: "checkbox",
+          name: "vu",
+          checked: Boolean(item.vu),
+          style: "width:auto",
+        }),
+        "Deja vu ou lu",
+      ]),
+    ]),
+
+    champ("genres", "Genres (separes par des virgules)", (item.genres ?? []).join(", "), {
+      large: true,
+    }),
+    champ("contenu", "Contenu du coffret", item.contenu, { large: true }),
+    champ("resume", "Resume", item.resume, { type: "zone", large: true }),
+    champ("notes", "Notes", item.notes, { type: "zone", large: true }),
+  ]);
+
+  const lire = () => {
+    const donnees = Object.fromEntries(new FormData(form).entries());
+    const nombre = (valeur) => (valeur === "" ? null : Number(valeur));
+
+    return {
+      titre: donnees.titre?.trim(),
+      type: donnees.type,
+      titre_original: donnees.titre_original || null,
+      annee_oeuvre: nombre(donnees.annee_oeuvre),
+      annee_edition: nombre(donnees.annee_edition),
+      editeur: donnees.editeur || null,
+      ean: donnees.ean || null,
+      isbn: donnees.isbn || null,
+      serie_nom: donnees.serie_nom?.trim() || null,
+      tome: nombre(donnees.tome),
+      duree_min: nombre(donnees.duree_min),
+      nb_pages: nombre(donnees.nb_pages),
+      emplacement: donnees.emplacement || null,
+      prete_a: donnees.prete_a || null,
+      vu: form.querySelector('[name="vu"]').checked ? 1 : 0,
+      vu_le: donnees.vu_le || null,
+      doublon: donnees.doublon || null,
+      contenu: donnees.contenu || null,
+      resume: donnees.resume || null,
+      notes: donnees.notes || null,
+      genres: donnees.genres
+        ? donnees.genres.split(",").map((genre) => genre.trim()).filter(Boolean)
+        : [],
+      supports: [...zoneSupports.children].map((ligne) => ({
+        support: ligne.querySelector(".support-nom").value,
+        quantite: Number(ligne.querySelector(".support-quantite").value) || 1,
+      })),
+    };
+  };
+
+  const enregistrer = async () => {
+    const fiche = lire();
+    if (!fiche.titre) {
+      notifier("Le titre est obligatoire.", "erreur");
+      return;
+    }
+    try {
+      const resultat = estNouveau
+        ? await api.creerItem({ ...fiche, ...(item.jaquette_url ? { jaquette_url: item.jaquette_url } : {}), intervenants: item.intervenants })
+        : await api.modifierItem(item.id, fiche);
+      notifier(estNouveau ? "Item ajoute." : "Modifications enregistrees.", "succes");
+      surEnregistrement?.(resultat);
+      fermerFenetre();
+    } catch (erreur) {
+      notifier(erreur.message, "erreur");
+    }
+  };
+
+  return element("div", {}, [
+    element("h2", { style: "margin-top:0", texte: estNouveau ? "Nouvel item" : "Modifier" }),
+    form,
+    element("div", { class: "rangee", style: "margin-top:1.25rem" }, [
+      element("button", { class: "principal", texte: "Enregistrer", onclick: enregistrer }),
+      element("button", { texte: "Annuler", onclick: fermerFenetre }),
+      !estNouveau
+        ? element("button", {
+            class: "danger pousse",
+            texte: "Supprimer",
+            onclick: async () => {
+              if (!confirm(`Supprimer definitivement "${item.titre}" ?`)) return;
+              await api.supprimerItem(item.id);
+              notifier("Item supprime.", "succes");
+              surEnregistrement?.(null);
+              fermerFenetre();
+            },
+          })
+        : null,
+    ]),
+  ]);
+}
+
+/** Vue de consultation, avec un bouton vers l'edition. */
+function consultation(item, options) {
+  const info = (libelle, valeur) =>
+    valeur ? [element("dt", { texte: libelle }), element("dd", { texte: valeur })] : [];
+
+  const parRole = {};
+  for (const personne of item.intervenants ?? []) {
+    (parRole[personne.role] ??= []).push(personne);
+  }
+
+  return element("div", {}, [
+    element("div", { class: "fiche" }, [
+      jaquetteDe(item, "fiche-jaquette"),
+      element("div", {}, [
+        element("h2", { style: "margin:0", texte: item.titre }),
+        item.titre_original && item.titre_original !== item.titre
+          ? element("p", { class: "sous-titre", style: "margin:.2rem 0 0", texte: item.titre_original })
+          : null,
+
+        element("div", { class: "rangee", style: "margin:.75rem 0" }, [
+          element("span", { class: "etiquette accent", texte: libelleType(item.type) }),
+          item.supports?.length
+            ? element("span", { class: "etiquette", texte: resumerSupports(item.supports) })
+            : null,
+          item.vu ? element("span", { class: "etiquette succes", texte: "Vu" }) : null,
+          item.prete_a
+            ? element("span", { class: "etiquette alerte", texte: `Prete a ${item.prete_a}` })
+            : null,
+          item.doublon
+            ? element("span", {
+                class: "etiquette erreur",
+                texte: item.doublon === "confirme" ? "Doublon assume" : "Erreur de saisie",
+              })
+            : null,
+        ]),
+
+        item.resume ? element("p", { texte: item.resume }) : null,
+
+        element("dl", {}, [
+          info("Annee", item.annee_oeuvre),
+          info("Edition", item.annee_edition !== item.annee_oeuvre ? item.annee_edition : null),
+          info("Serie", item.serie ? `${item.serie.nom}${item.tome ? `, tome ${item.tome}` : ""}` : null),
+          info("Editeur", item.editeur),
+          info("Duree", item.duree_min ? `${item.duree_min} min` : null),
+          info("Pages", item.nb_pages),
+          info("Genres", (item.genres ?? []).join(", ")),
+          info("Emplacement", item.emplacement),
+          info("Vu le", item.vu_le),
+          info("Code-barres", item.ean || item.isbn),
+          info("Contenu", item.contenu),
+          info("Notes", item.notes),
+        ].flat()),
+
+        ...Object.entries(parRole).map(([role, gens]) =>
+          element("div", { style: "margin-top:.75rem" }, [
+            element("label", { texte: libelleRole(role) }),
+            element(
+              "div",
+              { class: "distribution" },
+              gens.map((personne) =>
+                element("a", {
+                  class: "etiquette",
+                  href: `#/personne/${personne.id}`,
+                  texte: personne.personnage
+                    ? `${personne.nom} (${personne.personnage})`
+                    : personne.nom,
+                  onclick: fermerFenetre,
+                }),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+    ]),
+
+    element("div", { class: "rangee", style: "margin-top:1.5rem" }, [
+      element("button", {
+        class: "principal",
+        texte: "Modifier",
+        onclick: () => ouvrirFenetre(formulaire(item, options)),
+      }),
+      element("button", {
+        texte: item.vu ? "Marquer comme non vu" : "Marquer comme vu",
+        onclick: async () => {
+          const modifie = await api.modifierItem(item.id, {
+            vu: item.vu ? 0 : 1,
+            vu_le: item.vu ? null : new Date().toISOString().slice(0, 10),
+          });
+          notifier(modifie.vu ? "Marque comme vu." : "Marque comme non vu.", "succes");
+          options.surEnregistrement?.(modifie);
+          ouvrirFenetre(consultation(modifie, options));
+        },
+      }),
+      element("button", { texte: "Fermer", class: "pousse", onclick: fermerFenetre }),
+    ]),
+  ]);
+}
+
+export async function ouvrirFiche(id, options = {}) {
+  try {
+    const item = await api.item(id);
+    ouvrirFenetre(consultation(item, options));
+  } catch (erreur) {
+    notifier(erreur.message, "erreur");
+  }
+}
+
+export function ouvrirNouveau(prefill = {}, options = {}) {
+  ouvrirFenetre(formulaire({ type: "film", supports: [], ...prefill }, options));
+}
+
+export { formulaire as formulaireItem };
