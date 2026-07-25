@@ -50,11 +50,24 @@ function champ(nom, libelle, valeur, options = {}) {
             ...(options.liste ? { list: options.liste } : {}),
           });
 
-  return element("div", { class: options.large ? "champ-large" : "" }, [
-    element("label", { texte: libelle }),
-    saisie,
-  ]);
+  return element(
+    "div",
+    {
+      class: options.large ? "champ-large" : "",
+      // Marque les champs qui ne valent que pour une famille de supports. Le
+      // formulaire en masque les autres selon le type choisi.
+      ...(options.pertinence ? { "data-pertinence": options.pertinence } : {}),
+    },
+    [element("label", { texte: libelle }), saisie],
+  );
 }
+
+// Une duree n'a pas de sens pour un album, une pagination n'en a pas pour un
+// Blu-ray, et le code-barres d'un livre est un ISBN. Afficher les vingt champs
+// a chaque fois noyait les quelques-uns qui comptent.
+const TYPES_PAPIER = new Set(["bd", "manga", "artbook"]);
+
+const familleDe = (type) => (TYPES_PAPIER.has(type) ? "papier" : "video");
 
 /** Un support et sa quantite, ligne modifiable. */
 function ligneSupport(entree = { support: "bluray", quantite: 1 }) {
@@ -203,8 +216,8 @@ function formulaire(item, { surEnregistrement }) {
     }),
     champ("titre_original", "Titre original", item.titre_original),
     champ("editeur", "Editeur", item.editeur),
-    champ("ean", "Code-barres EAN", item.ean),
-    champ("isbn", "ISBN", item.isbn),
+    champ("ean", "Code-barres EAN", item.ean, { pertinence: "video" }),
+    champ("isbn", "ISBN", item.isbn, { pertinence: "papier" }),
     // `serie?.nom` pour un item deja en base, `serie_nom` pour une fiche qui
     // arrive du scan et dont la serie n'existe pas encore. La liste rattachee
     // propose les series existantes tout en laissant saisir un nom nouveau.
@@ -212,8 +225,16 @@ function formulaire(item, { surEnregistrement }) {
       liste: "series-existantes",
     }),
     champ("tome", libelleTome(item.type), item.tome, { type: "number", min: 1 }),
-    champ("duree_min", "Duree (min)", item.duree_min, { type: "number", min: 1 }),
-    champ("nb_pages", "Pages", item.nb_pages, { type: "number", min: 1 }),
+    champ("duree_min", "Duree (min)", item.duree_min, {
+      type: "number",
+      min: 1,
+      pertinence: "video",
+    }),
+    champ("nb_pages", "Pages", item.nb_pages, {
+      type: "number",
+      min: 1,
+      pertinence: "papier",
+    }),
     champ("emplacement", "Emplacement", item.emplacement),
     champ("prete_a", "Prete a", item.prete_a),
     champ("vu_le", "Vu ou lu le", item.vu_le?.slice(0, 10), { type: "date" }),
@@ -312,10 +333,21 @@ function formulaire(item, { surEnregistrement }) {
   // Saison sans avoir a rouvrir la fiche.
   const selecteurType = form.querySelector('[name="type"]');
   const etiquetteTome = form.querySelector('[name="tome"]').closest("div").querySelector("label");
+  /** Masque les champs qui ne concernent pas la famille du type choisi. */
+  const appliquerPertinence = () => {
+    const famille = familleDe(selecteurType.value);
+    for (const bloc of form.querySelectorAll("[data-pertinence]")) {
+      bloc.hidden = bloc.dataset.pertinence !== famille;
+    }
+  };
+
   selecteurType.addEventListener("change", () => {
     etiquetteTome.textContent = libelleTome(selecteurType.value);
     intervenants.surChangementType();
+    appliquerPertinence();
   });
+
+  appliquerPertinence();
 
   // Les intervenants arrivent des sources de metadonnees, mais doivent aussi
   // pouvoir etre saisis et retires a la main : un code inconnu n'en apporte
