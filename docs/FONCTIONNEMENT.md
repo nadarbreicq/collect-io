@@ -134,9 +134,24 @@ appartenir a une autre edition que celle possedee, ce que ce catalogue cherche
 justement a distinguer. Elle alimente l'ecran de choix, ou les jaquettes sont affichees
 et ou c'est l'utilisateur qui tranche.
 
-Et pour le reste, l'import manuel : coller depuis le presse-papier, glisser une image,
-ou donner une adresse. Sur ce type d'ouvrages c'est souvent le chemin le plus rapide, et
-il est concu pour cela.
+Et pour le reste, deux chemins manuels, concus pour etre rapides :
+
+**La photographie.** C'est la reponse la plus fiable, et elle repose sur une evidence :
+les objets sont physiquement la. Les photographier donne la jaquette de l'edition
+reellement possedee, ce qu'aucune base ne peut garantir. L'ecran affiche un repere jaune
+a la proportion d'une jaquette, puis propose un recadrage ajustable par les coins, avec
+la proportion verrouillee ou libre. L'image sort en JPEG bornee a 1000 pixels de large,
+soit une dizaine de kilo octets, et emprunte le meme chemin que les jaquettes
+telechargees.
+
+Une contrainte a connaitre : le navigateur n'ouvre la camera que dans un **contexte
+securise**. `http://localhost:3000` en fait partie, une adresse http en reseau local
+non. L'ecran detecte le cas et l'explique au lieu de rester noir. Le jour ou la
+consultation depuis le telephone sera mise en place, il faudra passer l'application en
+HTTPS pour photographier depuis l'appareil.
+
+**L'import** : coller depuis le presse-papier, glisser une image ou un lien depuis un
+autre onglet, choisir un fichier, ou donner une adresse.
 
 Le point important : **TMDB n'a aucune recherche par code-barres**. Un EAN identifie une
 edition commerciale (un produit d'un editeur), pas une oeuvre. C'est la BnF qui fait le pont

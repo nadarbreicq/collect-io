@@ -44,10 +44,17 @@ compte pour deux entrees ; un coffret integrale compte pour une seule.
   francaises de BD et de mangas avec leur couverture.
 
 Les jaquettes de BD, comics et mangas sont le point faible de la chaine automatique :
-la BnF n'en fournit aucune, et aucune API gratuite ne les couvre correctement. L'ecran
-de choix et l'import manuel (presse-papier, glisser-deposer, adresse) sont concus pour
-ce cas. Les details, et les pistes ecartees, sont dans
+la BnF n'en fournit aucune, et aucune API gratuite ne les couvre correctement.
+
+Pour ces cas, l'application permet de **photographier la jaquette** directement, avec un
+repere de cadrage puis un recadrage ajustable. C'est la seule methode qui donne la
+jaquette de l'edition reellement possedee. A defaut : ecran de choix parmi des
+propositions illustrees, collage depuis le presse-papier, glisser-deposer, fichier ou
+adresse. Les details et les pistes ecartees sont dans
 [docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md).
+
+La camera exige une adresse securisee : `http://localhost:3000` convient, une adresse
+http en reseau local non.
 
 ## Structure
 
