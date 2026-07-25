@@ -224,15 +224,35 @@ export async function detaillerTmdb(tmdbId, categorie = "film") {
  */
 export async function chercherParTitre(titre, { categorie = "film" } = {}) {
   if (categorie === "livre") {
-    const volumes = await googleBooks.chercherParTitre(titre);
-    return volumes.map((volume) => ({
-      titre: volume.titre,
-      annee: volume.annee,
-      resume: volume.resume,
-      jaquette_url: volume.jaquette_url,
-      editeur: volume.editeur,
-      source: "google_books",
-    }));
+    // Les deux sources sont interrogees et leurs resultats cumules : sur les BD
+    // et mangas francais, Google Books rend souvent la main sur un quota
+    // epuise, et Open Library retrouve l'oeuvre la ou la recherche par ISBN
+    // echouait. Plus il y a de vignettes a l'ecran, plus le choix est facile.
+    const [volumes, ouvrages] = await Promise.all([
+      googleBooks.chercherParTitre(titre).catch(() => []),
+      openLibrary.chercherParTitre(titre).catch(() => []),
+    ]);
+
+    const propositions = [
+      ...volumes.map((volume) => ({
+        titre: volume.titre,
+        annee: volume.annee,
+        resume: volume.resume,
+        jaquette_url: volume.jaquette_url,
+        editeur: volume.editeur,
+        source: "google_books",
+      })),
+      ...ouvrages,
+    ];
+
+    // Une meme edition peut remonter des deux cotes.
+    const vues = new Set();
+    return propositions.filter((proposition) => {
+      const cle = `${(proposition.titre ?? "").toLowerCase()}|${proposition.annee ?? ""}`;
+      if (vues.has(cle)) return false;
+      vues.add(cle);
+      return true;
+    });
   }
 
   if (tmdb.estConfigure()) {
