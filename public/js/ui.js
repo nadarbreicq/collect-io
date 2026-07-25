@@ -8,6 +8,12 @@
  * du HTML. C'est aussi la protection la plus simple contre l'injection de code
  * par une donnee venue d'une API externe.
  */
+// Attributs qui n'ont pas de propriete accessible en ecriture sur le noeud.
+// `input.list` par exemple est en lecture seule : elle renvoie l'element
+// datalist rattache, et lui affecter une chaine leve une TypeError en mode
+// strict, ce qui est le cas dans un module.
+const ATTRIBUTS_SEULS = new Set(["list", "form", "hidden", "aria-label", "role"]);
+
 export function element(balise, proprietes = {}, enfants = []) {
   const noeud = document.createElement(balise);
 
@@ -18,8 +24,9 @@ export function element(balise, proprietes = {}, enfants = []) {
     else if (cle === "texte") noeud.textContent = valeur;
     else if (cle === "html") noeud.innerHTML = valeur;
     else if (cle.startsWith("on")) noeud.addEventListener(cle.slice(2), valeur);
-    else if (cle.startsWith("data-") || cle === "hidden") noeud.setAttribute(cle, valeur);
-    else noeud[cle] = valeur;
+    else if (cle.startsWith("data-") || cle.startsWith("aria-") || ATTRIBUTS_SEULS.has(cle)) {
+      noeud.setAttribute(cle, valeur);
+    } else noeud[cle] = valeur;
   }
 
   for (const enfant of [enfants].flat(3)) {
@@ -159,6 +166,18 @@ export function libelleBasculeVu(type, vu) {
   const participe = estLu(type) ? "lu" : "vu";
   return vu ? `Marquer comme non ${participe}` : `Marquer comme ${participe}`;
 }
+
+// Une serie se compte en saisons, une BD en tomes. Le schema n'a qu'une colonne
+// `tome`, la notion etant la meme -- un rang dans une suite -- mais l'interface
+// doit employer le mot juste.
+const TYPES_SAISONS = new Set(["serie", "documentaire"]);
+
+/** "Saison" ou "Tome", selon le type. */
+export const libelleTome = (type) => (TYPES_SAISONS.has(type) ? "Saison" : "Tome");
+
+/** Forme abregee, pour les vignettes : "S. 3" ou "T. 12". */
+export const abregeTome = (type, numero) =>
+  `${TYPES_SAISONS.has(type) ? "S" : "T"}. ${numero}`;
 
 export const libelleType = (cle) => TYPES[cle] ?? cle;
 export const libelleSupport = (cle) => SUPPORTS[cle] ?? cle;
