@@ -61,8 +61,26 @@ export function manques(serieId) {
 export function lister() {
   const series = db
     .prepare(
-      `SELECT s.*, count(i.id) AS nb_items,
-              max(i.tome) AS dernier_tome
+      `SELECT s.*, count(i.id) AS nb_items, max(i.tome) AS dernier_tome,
+
+              -- Type reel de la serie : celui declare, sinon le type dominant
+              -- parmi ses items. Une serie creee a la volee depuis un scan
+              -- n'a pas toujours le sien.
+              COALESCE(s.type, (
+                SELECT type FROM items WHERE serie_id = s.id
+                 GROUP BY type ORDER BY count(*) DESC LIMIT 1
+              )) AS type_effectif,
+
+              -- Jaquette representative : le premier tome qui en a une, ce qui
+              -- donne une couverture stable plutot qu'une au hasard.
+              (SELECT id FROM items
+                WHERE serie_id = s.id AND jaquette IS NOT NULL
+                ORDER BY tome IS NULL, tome LIMIT 1) AS jaquette_item_id,
+
+              (SELECT updated_at || '-' || length(jaquette) FROM items
+                WHERE serie_id = s.id AND jaquette IS NOT NULL
+                ORDER BY tome IS NULL, tome LIMIT 1) AS jaquette_version
+
          FROM series s
          LEFT JOIN items i ON i.serie_id = s.id
         GROUP BY s.id
@@ -72,7 +90,12 @@ export function lister() {
 
   return series.map((serie) => {
     const detail = manques(serie.id);
-    return { ...serie, manquants: detail?.manquants ?? [], complete: detail?.complete ?? false };
+    return {
+      ...serie,
+      type: serie.type_effectif ?? serie.type,
+      manquants: detail?.manquants ?? [],
+      complete: detail?.complete ?? false,
+    };
   });
 }
 

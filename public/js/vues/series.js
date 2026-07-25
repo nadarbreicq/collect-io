@@ -2,9 +2,11 @@
 
 import { api } from "../api.js";
 import {
+  TYPES,
   element,
   jaquetteDe,
   libelleTome,
+  libelleType,
   messageVide,
   notifier,
   ouvrirFenetre,
@@ -97,12 +99,55 @@ function formulaireSerie(serie, rafraichir) {
   ]);
 }
 
+// Sections repliees, memorisees d'une visite a l'autre comme dans la collection.
+const replies = new Set();
+
+/** Vignette d'une serie : couverture du premier tome possede, et son etat. */
+function vignetteSerie(serie) {
+  const rang = libelleTome(serie.type).toLowerCase();
+
+  const image = serie.jaquette_item_id
+    ? element("img", {
+        src: `/api/items/${serie.jaquette_item_id}/jaquette?v=${encodeURIComponent(serie.jaquette_version ?? "")}`,
+        alt: "",
+        loading: "lazy",
+      })
+    : element("div", { class: "vignette-absente", texte: serie.nom });
+
+  return element(
+    "a",
+    {
+      class: "vignette",
+      href: `#/serie/${serie.id}`,
+      title: `${serie.nom} - ${serie.nb_items} ${rang}${serie.nb_items > 1 ? "s" : ""}`,
+    },
+    [
+      element("div", { class: "vignette-image" }, [
+        image,
+        serie.complete
+          ? element("span", { class: "pastille vu", texte: "Complete" })
+          : serie.manquants.length > 0
+            ? element("span", { class: "pastille prete", texte: `${serie.manquants.length} manque${serie.manquants.length > 1 ? "nt" : ""}` })
+            : null,
+      ]),
+      element("span", { class: "vignette-titre", texte: serie.nom }),
+      element("span", {
+        class: "vignette-meta",
+        texte:
+          `${serie.nb_items} ${rang}${serie.nb_items > 1 ? "s" : ""}` +
+          (serie.nb_tomes_total ? ` sur ${serie.nb_tomes_total}` : "") +
+          (serie.manquants.length > 0 ? ` - manque ${resumerManques(serie.manquants)}` : ""),
+      }),
+    ],
+  );
+}
+
 export async function afficherListe(racine) {
   vider(racine).append(
     element("h1", { texte: "Series" }),
     element("p", {
       class: "sous-titre",
-      texte: "Regroupement des tomes et suivi des manques.",
+      texte: "Regroupement des tomes et des saisons, et suivi des manques.",
     }),
   );
 
@@ -119,33 +164,43 @@ export async function afficherListe(racine) {
       return;
     }
 
+    const parType = new Map();
+    for (const serie of series) {
+      const type = serie.type ?? "autre";
+      if (!parType.has(type)) parType.set(type, []);
+      parType.get(type).push(serie);
+    }
+
+    const ordonnes = [
+      ...Object.keys(TYPES).filter((type) => parType.has(type)),
+      ...(parType.has("autre") ? ["autre"] : []),
+    ];
+
     racine.append(
       element(
         "div",
-        { class: "liste" },
-        series.map((serie) =>
-          element("div", { class: "ligne" }, [
-            element("div", { style: "flex:1" }, [
-              element("a", {
-                class: "ligne-titre",
-                href: `#/serie/${serie.id}`,
-                texte: serie.nom,
+        { class: "sections" },
+        ordonnes.map((type) => {
+          const lot = parType.get(type);
+
+          const section = element("details", { class: "section", open: !replies.has(type) }, [
+            element("summary", {}, [
+              element("span", {
+                class: "section-titre",
+                texte: type === "autre" ? "Sans type" : libelleType(type),
               }),
-              element("div", { class: "ligne-meta" }, [
-                `${serie.nb_items} tome${serie.nb_items > 1 ? "s" : ""}`,
-                serie.nb_tomes_total ? ` sur ${serie.nb_tomes_total}` : "",
-              ]),
+              element("span", { class: "etiquette", texte: String(lot.length) }),
             ]),
-            serie.complete
-              ? element("span", { class: "etiquette succes", texte: "Complete" })
-              : serie.manquants.length > 0
-                ? element("span", {
-                    class: "etiquette alerte",
-                    texte: `Manque : ${resumerManques(serie.manquants)}`,
-                  })
-                : element("span", { class: "etiquette", texte: "Total inconnu" }),
-          ]),
-        ),
+            element("div", { class: "grille", style: "margin-top:1rem" }, lot.map(vignetteSerie)),
+          ]);
+
+          section.addEventListener("toggle", () => {
+            if (section.open) replies.delete(type);
+            else replies.add(type);
+          });
+
+          return section;
+        }),
       ),
     );
   } catch (erreur) {
