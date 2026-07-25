@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import {
   SUPPORTS,
   TYPES,
+  abregeTome,
   element,
   jaquetteDe,
   libelleType,
@@ -39,7 +40,7 @@ function vignette(item, rafraichir) {
         class: "vignette-meta",
         texte: [
           item.annee_oeuvre,
-          item.tome ? `T. ${item.tome}` : null,
+          item.tome ? abregeTome(item.type, item.tome) : null,
           resumerSupports(item.supports) || libelleType(item.type),
         ]
           .filter(Boolean)

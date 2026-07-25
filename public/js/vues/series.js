@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import {
   element,
   jaquetteDe,
+  libelleTome,
   messageVide,
   notifier,
   ouvrirFenetre,
@@ -183,7 +184,7 @@ export async function afficherDetail(racine, id) {
     if (detail.manquants.length > 0) {
       racine.append(
         element("div", { class: "carte", style: "margin:1.25rem 0" }, [
-          element("strong", { texte: "Tomes manquants" }),
+          element("strong", { texte: `${libelleTome(detail.serie.type)}s manquant(e)s` }),
           element("p", { style: "margin:.3rem 0 0", texte: resumerManques(detail.manquants) }),
           !detail.serie.nb_tomes_total
             ? element("p", {
@@ -210,7 +211,10 @@ export async function afficherDetail(racine, id) {
             { class: "vignette", onclick: () => ouvrirFiche(item.id, { surEnregistrement: rafraichir }) },
             [
               jaquetteDe(item),
-              element("span", { class: "vignette-titre", texte: item.tome ? `Tome ${item.tome}` : item.titre }),
+              element("span", {
+                class: "vignette-titre",
+                texte: item.tome ? `${libelleTome(item.type)} ${item.tome}` : item.titre,
+              }),
               element("span", { class: "vignette-meta", texte: item.annee_oeuvre ?? "" }),
             ],
           ),

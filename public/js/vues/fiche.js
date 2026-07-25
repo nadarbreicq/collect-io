@@ -1,6 +1,7 @@
 // Fiche d'un item : consultation et edition, dans la fenetre modale.
 
 import { api } from "../api.js";
+import { editeurIntervenants } from "./intervenants.js";
 import { editeurJaquette } from "./jaquette.js";
 import {
   SUPPORTS,
@@ -12,6 +13,7 @@ import {
   jaquetteDe,
   libelleBasculeVu,
   libelleRole,
+  libelleTome,
   libelleType,
   libelleVu,
   notifier,
@@ -36,7 +38,17 @@ function champ(nom, libelle, valeur, options = {}) {
               ),
             ],
           )
-        : element("input", { ...commun, type: options.type ?? "text" });
+        : element("input", {
+            ...commun,
+            type: options.type ?? "text",
+            // Un tome, une annee, une duree ou un nombre de pages negatif n'a
+            // aucun sens. La borne est posee sur le champ lui-meme, ce qui
+            // bloque aussi les fleches et la molette.
+            ...(options.type === "number"
+              ? { min: String(options.min ?? 0), step: "1" }
+              : {}),
+            ...(options.liste ? { list: options.liste } : {}),
+          });
 
   return element("div", { class: options.large ? "champ-large" : "" }, [
     element("label", { texte: libelle }),
@@ -169,18 +181,27 @@ function formulaire(item, { surEnregistrement }) {
     jaquette.noeud,
     champ("titre", "Titre", item.titre, { large: true }),
     champ("type", "Type", item.type ?? "film", { choix: TYPES, vide: false }),
-    champ("annee_oeuvre", "Annee de l'oeuvre", item.annee_oeuvre, { type: "number" }),
-    champ("annee_edition", "Annee de l'edition", item.annee_edition, { type: "number" }),
+    champ("annee_oeuvre", "Annee de l'oeuvre", item.annee_oeuvre, {
+      type: "number",
+      min: 1800,
+    }),
+    champ("annee_edition", "Annee de l'edition", item.annee_edition, {
+      type: "number",
+      min: 1800,
+    }),
     champ("titre_original", "Titre original", item.titre_original),
     champ("editeur", "Editeur", item.editeur),
     champ("ean", "Code-barres EAN", item.ean),
     champ("isbn", "ISBN", item.isbn),
     // `serie?.nom` pour un item deja en base, `serie_nom` pour une fiche qui
-    // arrive du scan et dont la serie n'existe pas encore.
-    champ("serie_nom", "Serie", item.serie?.nom ?? item.serie_nom),
-    champ("tome", "Tome", item.tome, { type: "number" }),
-    champ("duree_min", "Duree (min)", item.duree_min, { type: "number" }),
-    champ("nb_pages", "Pages", item.nb_pages, { type: "number" }),
+    // arrive du scan et dont la serie n'existe pas encore. La liste rattachee
+    // propose les series existantes tout en laissant saisir un nom nouveau.
+    champ("serie_nom", "Serie", item.serie?.nom ?? item.serie_nom, {
+      liste: "series-existantes",
+    }),
+    champ("tome", libelleTome(item.type), item.tome, { type: "number", min: 1 }),
+    champ("duree_min", "Duree (min)", item.duree_min, { type: "number", min: 1 }),
+    champ("nb_pages", "Pages", item.nb_pages, { type: "number", min: 1 }),
     champ("emplacement", "Emplacement", item.emplacement),
     champ("prete_a", "Prete a", item.prete_a),
     champ("vu_le", "Vu ou lu le", item.vu_le?.slice(0, 10), { type: "date" }),
@@ -256,9 +277,41 @@ function formulaire(item, { surEnregistrement }) {
     };
   };
 
-  // Les intervenants ne sont pas dans le formulaire : ils arrivent des sources
-  // de metadonnees et sont conserves de cote jusqu'a l'enregistrement.
-  let intervenants = item.intervenants ?? [];
+  // Liste des series deja enregistrees, proposee en autocompletion sans
+  // empecher d'en saisir une nouvelle : c'est tout l'interet d'un datalist par
+  // rapport a une liste deroulante.
+  const listeSeries = element("datalist", { id: "series-existantes" });
+  form.append(listeSeries);
+  api
+    .series()
+    .then(({ series }) => {
+      listeSeries.append(
+        ...series.map((serie) =>
+          element("option", {
+            value: serie.nom,
+            label: `${serie.nb_items} ${libelleTome(serie.type).toLowerCase()}s`,
+          }),
+        ),
+      );
+    })
+    .catch(() => {});
+
+  // Le libelle du rang suit le type : on change de type, il passe de Tome a
+  // Saison sans avoir a rouvrir la fiche.
+  const selecteurType = form.querySelector('[name="type"]');
+  const etiquetteTome = form.querySelector('[name="tome"]').closest("div").querySelector("label");
+  selecteurType.addEventListener("change", () => {
+    etiquetteTome.textContent = libelleTome(selecteurType.value);
+    intervenants.surChangementType();
+  });
+
+  // Les intervenants arrivent des sources de metadonnees, mais doivent aussi
+  // pouvoir etre saisis et retires a la main : un code inconnu n'en apporte
+  // aucun, et il manque souvent le nom qui compte.
+  const intervenants = editeurIntervenants(item.intervenants ?? [], {
+    typeCourant: () => selecteurType.value,
+  });
+  form.append(intervenants.noeud);
 
   /** Remplit le formulaire avec une fiche obtenue par code-barres. */
   const appliquer = (resultat, etat) => {
@@ -305,7 +358,7 @@ function formulaire(item, { surEnregistrement }) {
     }
     if (resultat.jaquette_url) jaquette.definirUrl(resultat.jaquette_url);
 
-    intervenants = resultat.intervenants ?? [];
+    intervenants.definir(resultat.intervenants ?? []);
 
     const deja = resultat.deja_possede ?? [];
     etat.textContent =
@@ -326,8 +379,8 @@ function formulaire(item, { surEnregistrement }) {
     }
     try {
       const resultat = estNouveau
-        ? await api.creerItem({ ...fiche, intervenants })
-        : await api.modifierItem(item.id, fiche);
+        ? await api.creerItem({ ...fiche, intervenants: intervenants.valeurs() })
+        : await api.modifierItem(item.id, { ...fiche, intervenants: intervenants.valeurs() });
       notifier(
         estNouveau ? `"${resultat.titre}" ajoute.` : "Modifications enregistrees.",
         "succes",
@@ -424,7 +477,12 @@ function consultation(item, options) {
         element("dl", {}, [
           info("Annee", item.annee_oeuvre),
           info("Edition", item.annee_edition !== item.annee_oeuvre ? item.annee_edition : null),
-          info("Serie", item.serie ? `${item.serie.nom}${item.tome ? `, tome ${item.tome}` : ""}` : null),
+          info(
+            "Serie",
+            item.serie
+              ? `${item.serie.nom}${item.tome ? `, ${libelleTome(item.type).toLowerCase()} ${item.tome}` : ""}`
+              : null,
+          ),
           info("Editeur", item.editeur),
           info("Duree", item.duree_min ? `${item.duree_min} min` : null),
           info("Pages", item.nb_pages),
