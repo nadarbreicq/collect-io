@@ -15,7 +15,21 @@ export function estConfigure() {
   return Boolean(process.env.GOOGLE_BOOKS_API_KEY);
 }
 
-async function appeler(requete) {
+/**
+ * Codes signalant une indisponibilite passagere, traites comme une absence de
+ * resultat plutot que comme une erreur.
+ *
+ * 429 : quota epuise, frequent sans cle puisqu'il est alors compte par adresse IP.
+ *
+ * 503 : etranglement. Observe massivement meme avec une cle valide et un rythme
+ * d'une requete toutes les six secondes, et de facon intermittente : la meme
+ * requete echoue puis reussit. Ce n'est ni un defaut de configuration ni un
+ * quota, et cela ne doit pas faire echouer la recherche, la BnF ayant deja
+ * fourni l'identification.
+ */
+const INDISPONIBLE = new Set([429, 503]);
+
+async function appeler(requete, reessai = true) {
   const url = new URL(RACINE);
   url.searchParams.set("q", requete);
   url.searchParams.set("country", "FR");
@@ -25,9 +39,17 @@ async function appeler(requete) {
 
   const reponse = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
 
-  // 429 : quota epuise. Frequent sans cle, et sans consequence grave ici
-  // puisque la BnF a deja fourni l'essentiel.
-  if (reponse.status === 429) return null;
+  if (INDISPONIBLE.has(reponse.status)) {
+    // L'etranglement etant intermittent, un unique nouvel essai apres une
+    // courte pause rattrape une bonne partie des refus. Un seul : insister
+    // davantage ralentirait le traitement par lot pour un gain incertain.
+    if (reponse.status === 503 && reessai) {
+      await new Promise((suite) => setTimeout(suite, 1200));
+      return appeler(requete, false);
+    }
+    return null;
+  }
+
   if (!reponse.ok) {
     throw new Error(`Google Books a repondu ${reponse.status}`);
   }
