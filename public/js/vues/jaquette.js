@@ -215,6 +215,7 @@ export function editeurJaquette(item = {}, { contexte = null } = {}) {
                   propositions: [],
                   categorie,
                   imageSeule: true,
+                  chercherAussitot: true,
                   surChoix: ({ jaquette_url }) => definirUrl(jaquette_url),
                 });
               },

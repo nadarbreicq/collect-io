@@ -22,6 +22,7 @@ import * as googleBooks from "./googleBooks.js";
 import * as openLibrary from "./openLibrary.js";
 import * as tmdb from "./tmdb.js";
 import { estIsbn, estValide, normaliser } from "./codes.js";
+import { ressemblance } from "./similitude.js";
 
 /** Fusionne les intervenants de plusieurs sources sans creer de doublons. */
 function fusionnerIntervenants(...listes) {
@@ -250,6 +251,31 @@ function composer(notice, enrichissement, livre, code) {
 }
 
 /**
+ * Classe des propositions par ressemblance avec ce qui a ete cherche.
+ *
+ * Les sources renvoient dans leur ordre a elles, qui n'a rien a voir avec la
+ * question posee : chercher "Akira" chez Google Books remonte "Le cinema
+ * d'Akira Kurosawa" au milieu des bons resultats. Trier remet l'evident en
+ * tete, ce qui compte d'autant plus dans une grille ou l'on choisit d'un coup
+ * d'oeil.
+ *
+ * Rien n'est retire : une proposition mal notee reste accessible plus bas,
+ * parce qu'un titre francais peut differer beaucoup de celui du catalogue.
+ */
+function classer(propositions, recherche) {
+  return propositions
+    .map((proposition) => ({
+      proposition,
+      score: Math.max(
+        ressemblance(recherche, proposition.titre),
+        ressemblance(recherche, proposition.titre_original),
+      ),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ proposition, score }) => ({ ...proposition, score: Number(score.toFixed(2)) }));
+}
+
+/**
  * Fiche complete d'une oeuvre TMDB designee a la main.
  *
  * Le rapprochement automatique ne pouvant etre sur a tous les coups, il faut
@@ -306,17 +332,19 @@ export async function chercherParTitre(titre, { categorie = "film" } = {}) {
 
     // Une meme edition peut remonter des deux cotes.
     const vues = new Set();
-    return propositions.filter((proposition) => {
+    const uniques = propositions.filter((proposition) => {
       const cle = `${(proposition.titre ?? "").toLowerCase()}|${proposition.annee ?? ""}`;
       if (vues.has(cle)) return false;
       vues.add(cle);
       return true;
     });
+
+    return classer(uniques, titre);
   }
 
   if (tmdb.estConfigure()) {
     const films = await tmdb.chercher(titre, { categorie });
-    if (films.length > 0) return films;
+    if (films.length > 0) return classer(films, titre);
   }
 
   // Repli sur la BnF, qui ne demande aucune cle.

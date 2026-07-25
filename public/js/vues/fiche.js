@@ -167,14 +167,26 @@ function formulaire(item, { surEnregistrement }) {
   // et le type peuvent avoir ete corriges entre-temps, et c'est justement ce
   // titre corrige qui ramenera la bonne couverture.
   const jaquette = editeurJaquette(item, {
-    contexte: () => ({
-      titre: form.querySelector('[name="titre"]')?.value.trim() ?? "",
-      categorie: ["bd", "manga", "artbook"].includes(form.querySelector('[name="type"]')?.value)
-        ? "livre"
-        : form.querySelector('[name="type"]')?.value === "serie"
-          ? "serie"
-          : "film",
-    }),
+    contexte: () => {
+      const valeur = (nom) => form.querySelector(`[name="${nom}"]`)?.value.trim() ?? "";
+      const type = valeur("type");
+      const serie = valeur("serie_nom");
+      const rang = valeur("tome");
+
+      // Les catalogues indexent la SERIE, pas le titre de l'album : chercher
+      // "La lumiere d'Ixo" ne donne rien la ou "Yoko Tsuno tome 10" tombe
+      // exactement juste. Le titre seul ne sert que faute de serie.
+      const recherche = serie ? [serie, rang && `tome ${rang}`].filter(Boolean).join(" ") : valeur("titre");
+
+      return {
+        titre: recherche,
+        categorie: ["bd", "manga", "artbook"].includes(type)
+          ? "livre"
+          : type === "serie"
+            ? "serie"
+            : "film",
+      };
+    },
   });
 
   const form = element("form", { class: "champs" }, [

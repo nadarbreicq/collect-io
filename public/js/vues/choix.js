@@ -58,6 +58,7 @@ export function ouvrirChoix({
   propositions = [],
   categorie = "film",
   imageSeule = false,
+  chercherAussitot = false,
   surChoix,
 }) {
   const zoneResultats = element("div", { class: "grille" });
@@ -154,6 +155,13 @@ export function ouvrirChoix({
   });
 
   afficher(propositions, "Aucune proposition automatique. Cherchez par titre.");
+
+  // Quand la requete est deja connue, attendre un clic sur "Rechercher" est un
+  // geste de trop : la recherche part d'elle-meme.
+  if (chercherAussitot && titreInitial.trim().length >= 2) {
+    vider(zoneResultats).append(element("p", { class: "attente", texte: "Recherche..." }));
+    setTimeout(chercher, 0);
+  }
 
   ouvrirFenetre(
     element("div", {}, [
