@@ -40,6 +40,14 @@ compte pour deux entrees ; un coffret integrale compte pour une seule.
 - **Google Books** : enrichissement des BD, mangas et artbooks.
 - **Open Library** : dernier recours pour les livres, gratuite et sans cle. Prend le
   relais quand Google Books repond 429, ce qui arrive des les premiers lots sans cle.
+  Sa recherche par titre alimente l'ecran de choix, ou elle retrouve les editions
+  francaises de BD et de mangas avec leur couverture.
+
+Les jaquettes de BD, comics et mangas sont le point faible de la chaine automatique :
+la BnF n'en fournit aucune, et aucune API gratuite ne les couvre correctement. L'ecran
+de choix et l'import manuel (presse-papier, glisser-deposer, adresse) sont concus pour
+ce cas. Les details, et les pistes ecartees, sont dans
+[docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md).
 
 ## Structure
 

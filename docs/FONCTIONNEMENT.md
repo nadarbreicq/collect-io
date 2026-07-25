@@ -108,6 +108,36 @@ comble que ce qui manque encore. Sans cle Google Books, le quota par adresse IP 
 epuise des les premiers lots et repond 429 : c'est precisement le cas ou Open Library
 prend le relais, ce qui justifie sa presence malgre sa couverture limitee.
 
+### Le cas particulier des jaquettes de BD, comics et mangas
+
+C'est le point faible assume de la chaine automatique, et il vaut d'etre explique.
+
+La BnF identifie parfaitement l'ouvrage mais ne fournit aucune image : son service de
+couvertures a ete teste et repond en erreur. La recherche **par ISBN** d'Open Library
+echoue sur la plupart des editions francaises. Google Books est la source la plus
+prometteuse mais exige une cle pour etre utilisable en lot.
+
+Les pistes ecartees apres essai :
+
+| Piste | Verdict |
+|---|---|
+| Service de couvertures de la BnF | Repond HTTP 500 |
+| Bedetheque, BDGest | Bases tres completes mais aucune API publique |
+| MangaDex | Gratuite et sans cle, couvertures par tome, mais **uniquement les editions japonaises** : inutilisable pour un catalogue qui distingue les editions |
+
+Ce qui fonctionne reellement : la recherche **par titre** d'Open Library. Contrairement a
+sa recherche par ISBN, elle retrouve les editions francaises avec leur couverture,
+tome par tome (verifie sur Asterix, Blacksad, Gunnm : dix propositions illustrees).
+
+Elle n'est en revanche jamais appliquee automatiquement, car la couverture trouvee peut
+appartenir a une autre edition que celle possedee, ce que ce catalogue cherche
+justement a distinguer. Elle alimente l'ecran de choix, ou les jaquettes sont affichees
+et ou c'est l'utilisateur qui tranche.
+
+Et pour le reste, l'import manuel : coller depuis le presse-papier, glisser une image,
+ou donner une adresse. Sur ce type d'ouvrages c'est souvent le chemin le plus rapide, et
+il est concu pour cela.
+
 Le point important : **TMDB n'a aucune recherche par code-barres**. Un EAN identifie une
 edition commerciale (un produit d'un editeur), pas une oeuvre. C'est la BnF qui fait le pont
 entre les deux, parce que le depot legal enregistre les videogrammes avec leur EAN.
