@@ -11,6 +11,7 @@
 // avec l'accord explicite de l'utilisateur qui designe le fichier.
 
 import { element, notifier, octetsLisibles } from "../ui.js";
+import { ouvrirPhoto } from "./photo.js";
 
 const TAILLE_MAX = 3 * 1024 * 1024;
 const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -160,7 +161,30 @@ export function editeurJaquette(item = {}) {
     element("div", { class: "rangee", style: "align-items:flex-start;gap:1rem" }, [
       zoneApercu,
       element("div", { style: "flex:1;min-width:12rem" }, [
-        element("label", { texte: "Depuis un fichier" }),
+        // La photo est mise en premier : c'est le seul chemin qui garantisse la
+        // jaquette de l'edition reellement possedee, ce qu'aucune base ne peut
+        // promettre. Sur les BD et mangas francais, c'est souvent le plus rapide
+        // aussi, l'objet etant deja en main.
+        element("button", {
+          type: "button",
+          class: "principal",
+          texte: "Photographier la jaquette",
+          onclick: () =>
+            ouvrirPhoto({
+              surValider: ({ base64, mime }) => {
+                etat.base64 = base64;
+                etat.mime = mime;
+                etat.url = null;
+                etat.apercu = base64;
+                etat.retiree = false;
+                champUrl.value = "";
+                champFichier.value = "";
+                rendreApercu();
+              },
+            }),
+        }),
+
+        element("label", { style: "margin-top:.6rem", texte: "Ou depuis un fichier" }),
         champFichier,
         element("label", { style: "margin-top:.6rem", texte: "Ou depuis une adresse web" }),
         champUrl,
