@@ -1,0 +1,266 @@
+// Routes de l'API.
+//
+// L'application est concue API-first : l'interface web actuelle et la future
+// consultation depuis le telephone parlent la meme API. Rien de ce qui suit ne
+// suppose un navigateur particulier.
+//
+// Le frontend ne touche jamais la base ni les API externes : il ne connait que
+// ces routes. C'est ce qui garde les cles d'API cote serveur.
+
+import { Router } from "express";
+
+import * as items from "../models/items.js";
+import * as personnes from "../models/personnes.js";
+import * as series from "../models/series.js";
+import * as csv from "../services/csv.js";
+import * as jaquettes from "../services/jaquettes.js";
+import * as recherche from "../services/recherche.js";
+import * as sauvegarde from "../services/sauvegarde.js";
+import { cheminBase, compter } from "../db.js";
+
+export const api = Router();
+
+/** Enveloppe les routes asynchrones pour que toute erreur parte au middleware. */
+const asynchrone = (traitement) => (requete, reponse, suite) =>
+  Promise.resolve(traitement(requete, reponse, suite)).catch(suite);
+
+// --------------------------------------------------------------------------
+// Etat
+// --------------------------------------------------------------------------
+
+api.get("/health", (requete, reponse) => {
+  reponse.json({
+    status: "ok",
+    node: process.version,
+    base: cheminBase,
+    lignes: compter(),
+    sources: recherche.etatSources(),
+  });
+});
+
+api.get("/stats", (requete, reponse) => {
+  reponse.json({ ...items.statistiques(), emplacements: items.emplacements() });
+});
+
+// --------------------------------------------------------------------------
+// Items
+// --------------------------------------------------------------------------
+
+api.get("/items", (requete, reponse) => {
+  reponse.json(items.lister(requete.query));
+});
+
+api.get("/items/:id", (requete, reponse) => {
+  const item = items.lire(Number(requete.params.id));
+  if (!item) return reponse.status(404).json({ erreur: "item introuvable" });
+  reponse.json(item);
+});
+
+/**
+ * Jaquette d'un item.
+ *
+ * Servie par sa propre route plutot qu'incluse dans le JSON : cela evite de
+ * transporter des centaines de milliers d'octets d'images pour afficher une
+ * liste, et laisse le navigateur les mettre en cache.
+ */
+api.get("/items/:id/jaquette", (requete, reponse) => {
+  const image = items.jaquette(Number(requete.params.id));
+  if (!image) return reponse.status(404).end();
+
+  reponse.setHeader("Content-Type", image.mime || "image/jpeg");
+  reponse.setHeader("Cache-Control", "private, max-age=86400");
+  reponse.end(image.donnees);
+});
+
+api.post(
+  "/items",
+  asynchrone(async (requete, reponse) => {
+    const fiche = { ...requete.body };
+
+    if (!fiche.titre || !fiche.type) {
+      return reponse.status(400).json({ erreur: "titre et type sont obligatoires" });
+    }
+
+    // Un nom de serie suffit : elle est creee si elle n'existe pas encore.
+    if (fiche.serie_nom) {
+      fiche.serie_id = series.trouverOuCreer(fiche.serie_nom, fiche.type);
+      delete fiche.serie_nom;
+    }
+
+    if (fiche.jaquette_url) {
+      fiche.jaquette = await jaquettes.telecharger(fiche.jaquette_url);
+      delete fiche.jaquette_url;
+    }
+
+    const id = items.creer(fiche);
+    reponse.status(201).json(items.lire(id));
+  }),
+);
+
+api.patch(
+  "/items/:id",
+  asynchrone(async (requete, reponse) => {
+    const id = Number(requete.params.id);
+    if (!items.lire(id)) return reponse.status(404).json({ erreur: "item introuvable" });
+
+    const champs = { ...requete.body };
+
+    if (champs.serie_nom !== undefined) {
+      champs.serie_id = champs.serie_nom ? series.trouverOuCreer(champs.serie_nom) : null;
+      delete champs.serie_nom;
+    }
+    if (champs.jaquette_url) {
+      champs.jaquette = await jaquettes.telecharger(champs.jaquette_url);
+      delete champs.jaquette_url;
+    }
+
+    reponse.json(items.modifier(id, champs));
+  }),
+);
+
+api.delete("/items/:id", (requete, reponse) => {
+  if (!items.supprimer(Number(requete.params.id))) {
+    return reponse.status(404).json({ erreur: "item introuvable" });
+  }
+
+  // La suppression en cascade retire les rattachements mais laisse les
+  // personnes elles-memes. Sans ce nettoyage, la liste des personnes se
+  // remplirait peu a peu de noms rattaches a plus rien.
+  personnes.nettoyer();
+
+  reponse.status(204).end();
+});
+
+/** Items partageant deja ce code-barres : sert a signaler un doublon. */
+api.get("/doublons/:code", (requete, reponse) => {
+  reponse.json({ items: items.memeCode(requete.params.code) });
+});
+
+// --------------------------------------------------------------------------
+// Series
+// --------------------------------------------------------------------------
+
+api.get("/series", (requete, reponse) => reponse.json({ series: series.lister() }));
+
+api.get("/series/:id", (requete, reponse) => {
+  const serie = series.lire(Number(requete.params.id));
+  if (!serie) return reponse.status(404).json({ erreur: "serie introuvable" });
+  reponse.json(serie);
+});
+
+api.post("/series", (requete, reponse) => {
+  if (!requete.body?.nom) return reponse.status(400).json({ erreur: "nom obligatoire" });
+  reponse.status(201).json(series.lire(series.creer(requete.body)));
+});
+
+api.patch("/series/:id", (requete, reponse) => {
+  const serie = series.modifier(Number(requete.params.id), requete.body ?? {});
+  if (!serie) return reponse.status(404).json({ erreur: "serie introuvable" });
+  reponse.json(serie);
+});
+
+api.delete("/series/:id", (requete, reponse) => {
+  if (!series.supprimer(Number(requete.params.id))) {
+    return reponse.status(404).json({ erreur: "serie introuvable" });
+  }
+  reponse.status(204).end();
+});
+
+// --------------------------------------------------------------------------
+// Personnes
+// --------------------------------------------------------------------------
+
+api.get("/personnes", (requete, reponse) => {
+  reponse.json({ personnes: personnes.lister(requete.query) });
+});
+
+api.get("/personnes/:id", (requete, reponse) => {
+  const personne = personnes.lire(Number(requete.params.id));
+  if (!personne) return reponse.status(404).json({ erreur: "personne introuvable" });
+  reponse.json(personne);
+});
+
+api.post("/personnes/fusion", (requete, reponse) => {
+  const { garder, supprimer } = requete.body ?? {};
+  if (!garder || !supprimer) {
+    return reponse.status(400).json({ erreur: "garder et supprimer sont obligatoires" });
+  }
+  const fait = personnes.fusionner(Number(garder), Number(supprimer));
+  reponse.json({ fusionne: fait, personne: personnes.lire(Number(garder)) });
+});
+
+// --------------------------------------------------------------------------
+// Scan et metadonnees
+// --------------------------------------------------------------------------
+
+/** Resout un seul code-barres. */
+api.get(
+  "/scan/:code",
+  asynchrone(async (requete, reponse) => {
+    const resultat = await recherche.resoudreCode(requete.params.code);
+    resultat.deja_possede = items.memeCode(resultat.code);
+    reponse.json(resultat);
+  }),
+);
+
+/**
+ * Traitement par lot.
+ *
+ * Les codes sont traites en serie, pas en parallele : les API interrogees sont
+ * gratuites et il serait malvenu de leur envoyer trente requetes simultanees.
+ * Une courte pause separe chaque appel.
+ */
+api.post(
+  "/scan/lot",
+  asynchrone(async (requete, reponse) => {
+    const codes = [...new Set((requete.body?.codes ?? []).map(String))].slice(0, 100);
+    const resultats = [];
+
+    for (const code of codes) {
+      try {
+        const resultat = await recherche.resoudreCode(code);
+        resultat.deja_possede = items.memeCode(resultat.code);
+        resultats.push(resultat);
+      } catch (erreur) {
+        resultats.push({ code, trouve: false, erreurs: [erreur.message], sources: [] });
+      }
+      await new Promise((suite) => setTimeout(suite, 250));
+    }
+
+    reponse.json({ resultats });
+  }),
+);
+
+/** Recherche par titre, quand le code-barres ne donne rien. */
+api.get(
+  "/recherche",
+  asynchrone(async (requete, reponse) => {
+    const { titre, categorie } = requete.query;
+    if (!titre) return reponse.status(400).json({ erreur: "titre obligatoire" });
+    reponse.json({ resultats: await recherche.chercherParTitre(titre, { categorie }) });
+  }),
+);
+
+// --------------------------------------------------------------------------
+// Export et sauvegarde
+// --------------------------------------------------------------------------
+
+api.get("/export.csv", (requete, reponse) => {
+  const date = new Date().toISOString().slice(0, 10);
+  reponse.setHeader("Content-Type", "text/csv; charset=utf-8");
+  reponse.setHeader("Content-Disposition", `attachment; filename="collectio-${date}.csv"`);
+  reponse.send(csv.exporter());
+});
+
+api.get("/sauvegardes", (requete, reponse) => {
+  reponse.json({ dossier: sauvegarde.dossierSauvegardes(), sauvegardes: sauvegarde.lister() });
+});
+
+api.post(
+  "/sauvegardes",
+  asynchrone(async (requete, reponse) => {
+    const faite = await sauvegarde.sauvegarder();
+    const supprimees = sauvegarde.nettoyer();
+    reponse.status(201).json({ sauvegarde: faite, nettoyees: supprimees });
+  }),
+);
