@@ -11,11 +11,14 @@
 // La meme fonction sert aux deux declencheurs prevus : le bouton de
 // l'interface et la planification automatique.
 
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { promisify } from "node:util";
 
 import { cheminBase, db } from "../db.js";
 
+const executer = promisify(execFile);
 const RETENTION_JOURS = 30;
 
 export function dossierSauvegardes() {
@@ -26,6 +29,31 @@ function horodatage() {
   // 2026-07-25T14-32-05 : triable alphabetiquement, et sans deux-points, qui
   // sont interdits dans les noms de fichiers sur certains systemes.
   return new Date().toISOString().slice(0, 19).replaceAll(":", "-");
+}
+
+/**
+ * Envoie un fichier vers la destination rclone, si elle est configuree.
+ *
+ * Une sauvegarde locale reste sur le meme disque que la base : elle protege
+ * d'une fausse manoeuvre, pas d'une panne de disque. La copie distante est ce
+ * qui couvre ce second cas.
+ *
+ * L'echec de l'envoi ne fait pas echouer la sauvegarde : le fichier local
+ * existe deja, et perdre l'acces au Drive ne doit pas priver de sauvegarde.
+ */
+async function envoyerVersDistant(chemin) {
+  const distant = process.env.RCLONE_REMOTE;
+  if (!distant) return { envoye: false, raison: "RCLONE_REMOTE non defini" };
+
+  try {
+    await executer("rclone", ["copy", chemin, distant, "--no-traverse"], {
+      timeout: 5 * 60 * 1000,
+    });
+    return { envoye: true, destination: distant };
+  } catch (erreur) {
+    console.error(`Envoi rclone impossible : ${erreur.message}`);
+    return { envoye: false, raison: erreur.message };
+  }
 }
 
 /** Cree une sauvegarde datee. Ne remplace jamais un fichier existant. */
@@ -39,7 +67,15 @@ export async function sauvegarder() {
   await db.backup(destination);
 
   const { size } = statSync(destination);
-  return { nom, chemin: destination, octets: size, date: new Date().toISOString() };
+  const distant = await envoyerVersDistant(destination);
+
+  return {
+    nom,
+    chemin: destination,
+    octets: size,
+    date: new Date().toISOString(),
+    distant,
+  };
 }
 
 export function lister() {
