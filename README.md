@@ -7,7 +7,7 @@ export CSV. Auto-heberge via Docker.
 
 ## Statut
 
-En cours de developpement. La conception est arretee, le code reste a ecrire.
+Fonctionnel en local. Reste a deployer sur le serveur via Docker et Portainer.
 
 ## Objectifs
 
@@ -96,9 +96,44 @@ pouvoir recuperer des metadonnees. La BnF n'en demande aucune.
 
     curl http://localhost:3000/health
 
-La reponse indique la version de Node, le chemin de la base et le nombre de
-lignes de chaque table. Une reponse correcte prouve d'un coup que le serveur
-tourne et que la base est trouvee et lisible.
+La reponse indique la version de Node, le chemin de la base, le nombre de lignes
+de chaque table et l'etat des sources de metadonnees. Une reponse correcte prouve
+d'un coup que le serveur tourne et que la base est trouvee et lisible.
+
+## Ecrans
+
+| Ecran | Role |
+|---|---|
+| Collection | Grille des jaquettes, recherche et filtres |
+| Scanner | File de codes-barres, traitement par lot, validation |
+| Series | Regroupement des tomes et tomes manquants |
+| Personnes | Qui figure dans la collection, fusion des doublons de noms |
+| Outils | Statistiques, export CSV, sauvegardes, etat des sources |
+
+La recherche porte sur les titres, mais aussi sur les noms des intervenants, les
+editeurs, les emplacements et les notes.
+
+## Deploiement Docker
+
+Sur le serveur, a cote du depot clone, prevoir un dossier `data/`, un fichier
+`.env` avec les cles, et `rclone.conf` si les sauvegardes doivent partir vers
+Google Drive.
+
+    docker compose up -d --build
+
+La base et les sauvegardes vivent dans le volume `./data`, jamais dans l'image :
+detruire et reconstruire le conteneur n'efface rien. Les details des choix de
+construction sont dans [docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md).
+
+## Sauvegarde
+
+La copie utilise la fonction de sauvegarde de SQLite, et non une copie de
+fichier : elle reste coherente meme si l'application ecrit au meme moment. Les
+fichiers sont dates, conserves 30 jours, et envoyes vers Google Drive par rclone
+si `RCLONE_REMOTE` est renseigne.
+
+Deux declencheurs, une seule fonction : le bouton de l'ecran Outils et la
+planification automatique.
 
 ## Licence
 

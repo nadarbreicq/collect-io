@@ -21,6 +21,31 @@ seul objet physique), avec le nombre d'elements qu'il contient note dans la fich
 L'application est un serveur Node.js qui expose une API HTTP et sert une interface web.
 Elle tourne sur le reseau local uniquement.
 
+## Organisation du code
+
+    src/
+      server.js          assemblage : API, fichiers statiques, sauvegarde planifiee
+      db.js              ouverture de la base et reglages SQLite
+      schema.sql         les cinq tables, en SQL lisible
+      routes/api.js      toutes les routes HTTP
+      models/            acces aux donnees : items, series, personnes
+      services/          logique metier sans lien avec HTTP
+    public/
+      index.html         coquille de l'interface
+      styles.css         feuille de style unique
+      js/                modules du navigateur, un par ecran
+
+Trois couches, avec une regle simple : **une couche ne saute jamais par-dessus la
+suivante**. Une route ne fait pas de SQL, un modele ne connait pas HTTP, un service ne
+sait pas qu'une base existe. C'est ce qui permet de tester la resolution d'un
+code-barres sans lancer le serveur, ou de changer de source de metadonnees sans
+toucher aux routes.
+
+Le projet n'utilise que deux dependances, `express` et `better-sqlite3`. Tout le reste
+vient de Node : le client HTTP (`fetch`), la lecture du fichier `.env`
+(`--env-file-if-exists`), le rechargement a chaud (`--watch`). Cela evite les centaines
+de paquets qu'un projet Node accumule d'ordinaire, et autant d'occasions de casse.
+
 ## Le parcours d'un item, du scan a la fiche
 
 C'est le coeur du fonctionnement. Il se decoupe en trois temps volontairement separes.
@@ -280,6 +305,67 @@ changement localise.
 executer `PRAGMA foreign_keys = ON;` a chaque ouverture de la base, sinon les `REFERENCES`
 et les `ON DELETE CASCADE` ci-dessus ne sont que decoratifs.
 
+## L'API
+
+Tout passe par elle. Le navigateur ne touche jamais la base ni les services externes :
+c'est ce qui garde les cles d'API cote serveur, la ou elles sont invisibles. Une cle
+envoyee au navigateur est une cle publique, quel que soit le soin apporte a la cacher.
+
+C'est aussi ce qui rendra la consultation depuis le telephone simple a brancher : une
+autre interface, la meme API.
+
+| Route | Effet |
+|---|---|
+| `GET /health` | Etat du serveur, de la base et des sources |
+| `GET /api/stats` | Compteurs, repartitions, emplacements |
+| `GET /api/items` | Recherche filtree. Parametres : `q`, `type`, `support`, `vu`, `serie_id`, `emplacement`, `tri` |
+| `POST /api/items` | Ajoute un item, ses supports et ses intervenants |
+| `GET /api/items/:id` | Fiche complete |
+| `PATCH /api/items/:id` | Modifie un item |
+| `DELETE /api/items/:id` | Supprime un item |
+| `GET /api/items/:id/jaquette` | L'image, servie a part |
+| `GET /api/doublons/:code` | Items portant deja ce code-barres |
+| `GET /api/series` | Series, avec leurs tomes manquants |
+| `GET /api/series/:id` | Detail d'une serie |
+| `GET /api/personnes` | Personnes creditees, avec leur nombre d'items |
+| `GET /api/personnes/:id` | Une personne et tout ce qu'on possede d'elle |
+| `POST /api/personnes/fusion` | Fusionne deux orthographes d'un meme nom |
+| `GET /api/scan/:code` | Resout un code-barres |
+| `POST /api/scan/lot` | Traite une file de codes |
+| `GET /api/recherche` | Recherche par titre, en repli |
+| `GET /api/export.csv` | Export de toute la collection |
+| `GET /api/sauvegardes` | Liste les sauvegardes |
+| `POST /api/sauvegardes` | Declenche une sauvegarde |
+
+Deux details qui ne se devinent pas :
+
+**La jaquette a sa propre route** au lieu d'etre incluse dans le JSON. Renvoyer des
+centaines de milliers d'octets d'images pour afficher une liste serait absurde, et une
+route separee laisse le navigateur mettre les images en cache.
+
+**Le traitement par lot enchaine les codes en serie**, avec une courte pause, plutot
+que de les traiter en parallele. Les services interroges sont gratuits : leur envoyer
+trente requetes simultanees serait un bon moyen de se faire bloquer.
+
+## Les ecrans
+
+| Ecran | Role |
+|---|---|
+| Collection | Grille des jaquettes, recherche et filtres par type, support, vu, emplacement |
+| Scanner | File de codes-barres, traitement par lot, ecran de validation |
+| Series | Regroupement des tomes et tomes manquants |
+| Personnes | Qui figure dans la collection, et fusion des doublons de noms |
+| Outils | Statistiques, export CSV, sauvegardes, etat des sources |
+
+La recherche de la barre superieure porte sur les titres, mais aussi sur les noms des
+intervenants, les editeurs, les emplacements et les notes : taper "Mikkelsen" retrouve
+ses films.
+
+Le code de l'interface construit le HTML par `textContent`, jamais par `innerHTML`. Un
+titre contenant un chevron doit s'afficher tel quel et non etre interprete comme du
+HTML : c'est la protection la plus simple contre l'injection de code par une donnee
+venue d'une API externe.
+
 ## Recherche et regroupements
 
 A quelques centaines de lignes, une recherche SQL simple (`LIKE` sur les colonnes texte)
@@ -317,11 +403,22 @@ l'est par rien.
 - Copie a chaud via `db.backup()` de `better-sqlite3` (pas un `cp`, qui donnerait une copie
   incoherente si l'appli ecrit au meme moment ; pas non plus le binaire `sqlite3`, qui
   serait une dependance de plus a installer dans l'image Docker).
-- Fichiers dates, jamais ecrases. Conservation ~30 jours, puis nettoyage automatique.
-- Envoi vers Google Drive via rclone.
+- Fichiers dates, jamais ecrases. Conservation 30 jours, puis nettoyage automatique.
+  **La plus recente est toujours conservee**, quel que soit son age : mieux vaut une
+  sauvegarde vieille de deux mois que pas de sauvegarde du tout, si l'application n'a
+  pas tourne entre-temps.
+- Envoi vers Google Drive via rclone, si `RCLONE_REMOTE` est renseigne. Une sauvegarde
+  locale protege d'une fausse manoeuvre, pas d'une panne du disque qui porte deja la
+  base : la copie distante couvre ce second cas. Un echec d'envoi ne fait jamais
+  echouer la sauvegarde, le fichier local existant deja.
 - Deux declencheurs, une seule fonction sous-jacente :
-  - automatique, planifie (`node-cron`)
-  - manuel, via un bouton de l'interface appelant `POST /api/backup`
+  - automatique, planifie
+  - manuel, via le bouton de l'ecran Outils, qui appelle `POST /api/sauvegardes`
+
+La planification ne repose pas sur une heure fixe mais sur une regle plus sure pour une
+application qui n'est pas allumee en permanence : verifier regulierement si la derniere
+sauvegarde date de plus de N heures. Un declenchement a heure fixe raterait purement et
+simplement son creneau si l'application etait arretee a ce moment-la.
 
 ## Acces reseau
 
@@ -348,3 +445,47 @@ l'application stable, pour ne pas melanger deux apprentissages (bug de code cont
 de configuration Docker).
 
 Regle absolue : le fichier SQLite ne se trouve JAMAIS dans le depot Git.
+
+## Deploiement Docker
+
+Sur le serveur, la structure attendue est celle-ci :
+
+    /srv/collectio/            (ou tout autre emplacement au choix)
+    |- collect-io-app/         le depot clone
+    |- data/                   la base et les sauvegardes
+    |- .env                    les cles d'API
+    |- rclone.conf             la configuration Google Drive
+
+    cd /srv/collectio/collect-io-app
+    docker compose up -d --build
+
+### Choix du Dockerfile
+
+**Construction en deux etapes.** La premiere installe `python3`, `make` et `g++`, de quoi
+compiler `better-sqlite3` si aucun binaire pret a l'emploi n'existe pour la plateforme.
+La seconde ne recupere que le resultat : l'image finale ne traine pas de compilateur C++,
+ce qui la rend plus legere et reduit sa surface d'attaque.
+
+**Les manifestes sont copies avant le code.** Docker met chaque etape en cache et
+recommence a partir de la premiere qui a change. Copier tout le code avant `npm ci`
+invaliderait ce cache a chaque modification d'une ligne, et reinstallerait les
+dependances pour rien.
+
+**rclone est installe, sa configuration ne l'est pas.** Le fichier `rclone.conf`
+contient les jetons OAuth du Drive et arrive par un volume, en lecture seule. Une image
+se pousse sur un registre et se partage : ce qu'elle contient est aussi durable qu'un
+commit.
+
+**Le conteneur ne tourne pas en root**, mais sous l'utilisateur `node` fourni par
+l'image officielle. Si l'application etait compromise, l'attaquant heriterait de ses
+droits.
+
+**La commande est `node src/server.js`, pas `npm start`.** npm ajoute un processus
+intermediaire qui transmet mal les signaux d'arret, ce qui aboutit a des conteneurs qui
+mettent dix secondes a s'eteindre. La configuration vient d'ailleurs des variables du
+compose, donc le script `prestart` n'a rien a faire ici.
+
+**Le HEALTHCHECK interroge `/health`.** Sans lui, Docker ne surveille qu'une chose : le
+processus tourne-t-il encore. Or une application peut etre plantee tout en ayant un
+processus bien vivant. La route verifiant aussi que la base repond, un conteneur declare
+sain l'est reellement, et Portainer l'affichera comme tel.
