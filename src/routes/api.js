@@ -24,6 +24,23 @@ export const api = Router();
 const asynchrone = (traitement) => (requete, reponse, suite) =>
   Promise.resolve(traitement(requete, reponse, suite)).catch(suite);
 
+/**
+ * Determine la jaquette a enregistrer, selon ce que l'interface a fourni.
+ *
+ * L'import manuel a la priorite sur l'URL trouvee automatiquement : si
+ * l'utilisateur a pris la peine de choisir une image, c'est qu'il a une raison,
+ * typiquement une jaquette qui ne correspondait pas a son edition.
+ */
+async function resoudreJaquette({ jaquette_base64, jaquette_mime, jaquette_url }) {
+  if (jaquette_base64) {
+    return jaquettes.depuisBase64(jaquette_base64, jaquette_mime);
+  }
+  if (jaquette_url) {
+    return jaquettes.telecharger(jaquette_url);
+  }
+  return null;
+}
+
 // --------------------------------------------------------------------------
 // Etat
 // --------------------------------------------------------------------------
@@ -87,10 +104,9 @@ api.post(
       delete fiche.serie_nom;
     }
 
-    if (fiche.jaquette_url) {
-      fiche.jaquette = await jaquettes.telecharger(fiche.jaquette_url);
-      delete fiche.jaquette_url;
-    }
+    fiche.jaquette = await resoudreJaquette(fiche);
+    delete fiche.jaquette_url;
+    delete fiche.jaquette_base64;
 
     const id = items.creer(fiche);
     reponse.status(201).json(items.lire(id));
@@ -109,10 +125,11 @@ api.patch(
       champs.serie_id = champs.serie_nom ? series.trouverOuCreer(champs.serie_nom) : null;
       delete champs.serie_nom;
     }
-    if (champs.jaquette_url) {
-      champs.jaquette = await jaquettes.telecharger(champs.jaquette_url);
-      delete champs.jaquette_url;
-    }
+
+    const jaquette = await resoudreJaquette(champs);
+    delete champs.jaquette_url;
+    delete champs.jaquette_base64;
+    if (jaquette) champs.jaquette = jaquette;
 
     reponse.json(items.modifier(id, champs));
   }),
@@ -238,6 +255,27 @@ api.get(
     const { titre, categorie } = requete.query;
     if (!titre) return reponse.status(400).json({ erreur: "titre obligatoire" });
     reponse.json({ resultats: await recherche.chercherParTitre(titre, { categorie }) });
+  }),
+);
+
+/**
+ * Fiche complete d'une proposition TMDB choisie a la main.
+ *
+ * Utilisee quand le rapprochement automatique n'a pas ete assez sur : les
+ * propositions ne portent que le titre, l'annee et la vignette. Une fois le bon
+ * titre designe, il faut aller chercher le reste.
+ */
+api.get(
+  "/metadonnees/tmdb/:id",
+  asynchrone(async (requete, reponse) => {
+    const fiche = await recherche.detaillerTmdb(
+      Number(requete.params.id),
+      requete.query.categorie === "serie" ? "serie" : "film",
+    );
+    if (!fiche) {
+      return reponse.status(404).json({ erreur: "fiche TMDB introuvable ou cle absente" });
+    }
+    reponse.json(fiche);
   }),
 );
 

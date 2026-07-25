@@ -244,12 +244,17 @@ export const modifier = db.transaction((id, champs) => {
 
   if (champs.supports) ecrireSupports(id, champs.supports);
   if (champs.intervenants) ecrireIntervenants(id, champs.intervenants);
+
   if (champs.jaquette) {
     db.prepare("UPDATE items SET jaquette = ?, jaquette_mime = ? WHERE id = ?").run(
       champs.jaquette.donnees,
       champs.jaquette.mime,
       id,
     );
+  } else if (champs.jaquette_retiree) {
+    // Retirer une jaquette est une action explicite, a distinguer du cas ou
+    // l'image n'a simplement pas ete touchee par la modification.
+    db.prepare("UPDATE items SET jaquette = NULL, jaquette_mime = NULL WHERE id = ?").run(id);
   }
   return lire(id);
 });
