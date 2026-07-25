@@ -34,7 +34,7 @@ export function estConfigure() {
  */
 const INDISPONIBLE = new Set([429, 503]);
 
-async function appeler(requete, reessai = true) {
+async function appeler(requete, essaisRestants = 2) {
   const url = new URL(RACINE);
   url.searchParams.set("q", requete);
   url.searchParams.set("country", "FR");
@@ -45,12 +45,13 @@ async function appeler(requete, reessai = true) {
   const reponse = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
 
   if (INDISPONIBLE.has(reponse.status)) {
-    // L'etranglement etant intermittent, un unique nouvel essai apres une
-    // courte pause rattrape une bonne partie des refus. Un seul : insister
-    // davantage ralentirait le traitement par lot pour un gain incertain.
-    if (reponse.status === 503 && reessai) {
-      await new Promise((suite) => setTimeout(suite, 1200));
-      return appeler(requete, false);
+    // L'etranglement est intermittent : une meme requete echoue puis reussit.
+    // Un seul nouvel essai laissait encore la moitie des recherches par titre
+    // sans resultat, ce qui donnait l'impression que la fiche "disparaissait".
+    // Deux essais espaces, avec une pause qui double, suffisent en pratique.
+    if (reponse.status === 503 && essaisRestants > 0) {
+      await new Promise((suite) => setTimeout(suite, 700 * (3 - essaisRestants)));
+      return appeler(requete, essaisRestants - 1);
     }
     return null;
   }
