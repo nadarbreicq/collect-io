@@ -158,7 +158,7 @@ export async function afficher(racine, parametres = {}) {
   vider(racine);
 
   const entete = element("div", {}, [
-    element("h1", { texte: "Collection" }),
+    element("h1", { texte: "Bibliotheque" }),
     element("p", { class: "sous-titre", id: "resume-collection", texte: "Chargement..." }),
   ]);
   racine.append(entete);
@@ -170,14 +170,14 @@ export async function afficher(racine, parametres = {}) {
 
     const resume = filtres.q
       ? `${donnees.total} resultat${donnees.total > 1 ? "s" : ""} pour "${filtres.q}"`
-      : `${stats.total} objet${stats.total > 1 ? "s" : ""} dans la collection, ` +
+      : `${stats.total} objet${stats.total > 1 ? "s" : ""} dans la bibliotheque, ` +
         `${stats.vus} deja vu${stats.vus > 1 ? "s" : ""}`;
     entete.querySelector("#resume-collection").textContent = resume;
 
     if (donnees.items.length === 0) {
       racine.append(
         messageVide(
-          filtres.q ? "Aucun resultat" : "La collection est vide",
+          filtres.q ? "Aucun resultat" : "La bibliotheque est vide",
           filtres.q
             ? "Essayez un autre terme, ou retirez les filtres."
             : "Scannez un code-barres ou ajoutez un item a la main pour commencer.",
