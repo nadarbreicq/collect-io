@@ -54,6 +54,7 @@ export const api = {
   scannerLot: (codes) => appeler("/scan/lot", { methode: "POST", corps: { codes } }),
   chercherTitre: (titre, categorie) =>
     appeler(`/recherche${parametres({ titre, categorie })}`),
+  tmdb: (id, categorie) => appeler(`/metadonnees/tmdb/${id}${parametres({ categorie })}`),
 
   sauvegardes: () => appeler("/sauvegardes"),
   sauvegarder: () => appeler("/sauvegardes", { methode: "POST" }),

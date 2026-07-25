@@ -1,6 +1,7 @@
 // Fiche d'un item : consultation et edition, dans la fenetre modale.
 
 import { api } from "../api.js";
+import { editeurJaquette } from "./jaquette.js";
 import {
   SUPPORTS,
   TYPES,
@@ -78,7 +79,10 @@ function formulaire(item, { surEnregistrement }) {
     ),
   );
 
+  const jaquette = editeurJaquette(item);
+
   const form = element("form", { class: "champs" }, [
+    jaquette.noeud,
     champ("titre", "Titre", item.titre, { large: true }),
     champ("type", "Type", item.type ?? "film", { choix: TYPES, vide: false }),
     champ("annee_oeuvre", "Annee de l'oeuvre", item.annee_oeuvre, { type: "number" }),
@@ -162,6 +166,7 @@ function formulaire(item, { surEnregistrement }) {
         support: ligne.querySelector(".support-nom").value,
         quantite: Number(ligne.querySelector(".support-quantite").value) || 1,
       })),
+      ...jaquette.valeurs(),
     };
   };
 
@@ -173,7 +178,7 @@ function formulaire(item, { surEnregistrement }) {
     }
     try {
       const resultat = estNouveau
-        ? await api.creerItem({ ...fiche, ...(item.jaquette_url ? { jaquette_url: item.jaquette_url } : {}), intervenants: item.intervenants })
+        ? await api.creerItem({ ...fiche, intervenants: item.intervenants })
         : await api.modifierItem(item.id, fiche);
       notifier(estNouveau ? "Item ajoute." : "Modifications enregistrees.", "succes");
       surEnregistrement?.(resultat);

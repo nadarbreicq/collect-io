@@ -1,0 +1,166 @@
+// Choix d'une fiche parmi plusieurs propositions.
+//
+// Le rapprochement automatique entre un code-barres et une oeuvre ne peut pas
+// etre sur a tous les coups. Le cas rencontre en developpement le montre bien :
+// le catalogue de la BnF contenant "Artic" (coquille pour "Arctic"), TMDB
+// propose "Artico", un film argentin de 2010 dont le titre est a une lettre
+// pres, et ne renvoie meme pas le bon film.
+//
+// Aucun calcul ne peut trancher cela. Cet ecran existe donc pour que ce soit
+// l'utilisateur qui designe la bonne fiche, en voyant les jaquettes.
+
+import { api } from "../api.js";
+import { element, fermerFenetre, notifier, ouvrirFenetre, vider } from "../ui.js";
+
+/** Une proposition, presentee comme une vignette cliquable. */
+function vignetteProposition(proposition, surChoix) {
+  return element(
+    "button",
+    {
+      class: "vignette",
+      onclick: () => surChoix(proposition),
+      title: proposition.resume ?? "",
+    },
+    [
+      element("div", { class: "vignette-image" }, [
+        proposition.jaquette_url
+          ? element("img", { src: proposition.jaquette_url, alt: "", loading: "lazy" })
+          : element("div", {
+              class: "vignette-absente",
+              texte: proposition.titre ?? "Sans jaquette",
+            }),
+        proposition.score !== undefined
+          ? element("span", {
+              class: "pastille",
+              texte: `${Math.round(proposition.score * 100)} %`,
+            })
+          : null,
+      ]),
+      element("span", { class: "vignette-titre", texte: proposition.titre }),
+      element("span", {
+        class: "vignette-meta",
+        texte: [proposition.annee, proposition.editeur].filter(Boolean).join(" - "),
+      }),
+    ],
+  );
+}
+
+/**
+ * Ouvre l'ecran de choix.
+ *
+ * `propositions` sont celles deja obtenues lors du scan. La recherche par titre
+ * reste disponible en dessous : quand la coquille vient du catalogue source,
+ * les propositions sont toutes mauvaises et seul un titre corrige a la main
+ * ramene le bon resultat.
+ */
+export function ouvrirChoix({
+  titreInitial = "",
+  propositions = [],
+  categorie = "film",
+  surChoix,
+}) {
+  const zoneResultats = element("div", { class: "grille" });
+  const champTitre = element("input", {
+    type: "text",
+    value: titreInitial,
+    placeholder: "Titre a rechercher",
+  });
+
+  const appliquer = async (proposition) => {
+    try {
+      // Une proposition TMDB ne porte que le titre, l'annee et la vignette.
+      // Le detail complet (duree, genres, casting) demande un second appel.
+      if (proposition.tmdb_id) {
+        const detail = await api.tmdb(proposition.tmdb_id, categorie);
+        surChoix(detail);
+      } else {
+        surChoix({
+          fiche: {
+            titre: proposition.titre,
+            annee_oeuvre: proposition.annee ?? null,
+            editeur: proposition.editeur ?? null,
+            resume: proposition.resume ?? null,
+            source: proposition.source ?? "manuel",
+          },
+          jaquette_url: proposition.jaquette_url ?? null,
+          intervenants: [],
+        });
+      }
+      notifier(`Fiche "${proposition.titre}" appliquee.`, "succes");
+      fermerFenetre();
+    } catch (erreur) {
+      notifier(erreur.message, "erreur");
+    }
+  };
+
+  const afficher = (liste, message) => {
+    vider(zoneResultats);
+    if (liste.length === 0) {
+      zoneResultats.append(
+        element("p", { class: "compteur", texte: message ?? "Aucun resultat." }),
+      );
+      return;
+    }
+    for (const proposition of liste) {
+      zoneResultats.append(vignetteProposition(proposition, appliquer));
+    }
+  };
+
+  const chercher = async () => {
+    const titre = champTitre.value.trim();
+    if (titre.length < 2) return;
+
+    vider(zoneResultats).append(element("p", { class: "attente", texte: "Recherche..." }));
+    try {
+      const { resultats } = await api.chercherTitre(titre, categorie);
+      afficher(resultats, "Aucun resultat pour ce titre.");
+    } catch (erreur) {
+      notifier(erreur.message, "erreur");
+    }
+  };
+
+  champTitre.addEventListener("keydown", (evenement) => {
+    if (evenement.key === "Enter") {
+      evenement.preventDefault();
+      chercher();
+    }
+  });
+
+  afficher(propositions, "Aucune proposition automatique. Cherchez par titre.");
+
+  ouvrirFenetre(
+    element("div", {}, [
+      element("h2", { style: "margin-top:0", texte: "Choisir la bonne fiche" }),
+      element("p", {
+        class: "sous-titre",
+        texte: "Cliquez sur la jaquette qui correspond a votre exemplaire. Le pourcentage indique la ressemblance avec le titre du catalogue.",
+      }),
+
+      element("div", { class: "rangee", style: "margin-bottom:1rem" }, [
+        element("div", { style: "flex:1" }, [champTitre]),
+        element("button", { texte: "Rechercher", onclick: chercher }),
+        element(
+          "select",
+          {
+            style: "width:auto",
+            onchange: (evenement) => {
+              categorie = evenement.target.value;
+              chercher();
+            },
+          },
+          [
+            element("option", { value: "film", texte: "Film", selected: categorie === "film" }),
+            element("option", { value: "serie", texte: "Serie", selected: categorie === "serie" }),
+            element("option", { value: "livre", texte: "Livre", selected: categorie === "livre" }),
+          ],
+        ),
+      ]),
+
+      zoneResultats,
+
+      element("div", { class: "rangee", style: "margin-top:1.25rem" }, [
+        element("button", { texte: "Annuler", onclick: fermerFenetre }),
+      ]),
+    ]),
+  );
+}
