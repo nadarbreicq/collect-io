@@ -1,0 +1,132 @@
+// TMDB : enrichissement des films, series, documentaires, spectacles, concerts.
+//
+// TMDB n'offre AUCUNE recherche par code-barres : il ne connait que des oeuvres.
+// Il intervient donc apres la BnF, une fois le titre connu, pour apporter ce que
+// le depot legal ne fournit pas : jaquette, resume, genres, casting ordonne.
+//
+// Une cle est necessaire. Sans elle, ce module se tait proprement et
+// l'application continue de fonctionner avec les seules donnees de la BnF.
+
+const RACINE = "https://api.themoviedb.org/3";
+const IMAGES = "https://image.tmdb.org/t/p/w500";
+const DELAI_MS = 12000;
+
+export function estConfigure() {
+  return Boolean(process.env.TMDB_API_KEY);
+}
+
+async function appeler(chemin, parametres = {}) {
+  if (!estConfigure()) return null;
+
+  const url = new URL(RACINE + chemin);
+  url.searchParams.set("api_key", process.env.TMDB_API_KEY);
+  url.searchParams.set("language", "fr-FR");
+  for (const [cle, valeur] of Object.entries(parametres)) {
+    if (valeur !== null && valeur !== undefined && valeur !== "") {
+      url.searchParams.set(cle, String(valeur));
+    }
+  }
+
+  const reponse = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
+  if (!reponse.ok) {
+    throw new Error(`TMDB a repondu ${reponse.status}`);
+  }
+  return reponse.json();
+}
+
+function annee(date) {
+  const trouve = String(date ?? "").match(/^(\d{4})/);
+  return trouve ? Number(trouve[1]) : null;
+}
+
+/**
+ * Cherche une oeuvre par titre. `categorie` vaut "film" ou "serie" : TMDB
+ * separe les deux, et une serie ne se trouve pas dans l'index des films.
+ */
+export async function chercher(titre, { categorie = "film", anneeIndice = null } = {}) {
+  if (!titre) return [];
+
+  const chemin = categorie === "serie" ? "/search/tv" : "/search/movie";
+  const parametres = { query: titre };
+  if (anneeIndice) {
+    parametres[categorie === "serie" ? "first_air_date_year" : "year"] = anneeIndice;
+  }
+
+  const donnees = await appeler(chemin, parametres);
+  if (!donnees) return [];
+
+  return (donnees.results ?? []).slice(0, 8).map((resultat) => ({
+    tmdb_id: resultat.id,
+    categorie,
+    titre: resultat.title ?? resultat.name,
+    titre_original: resultat.original_title ?? resultat.original_name,
+    annee: annee(resultat.release_date ?? resultat.first_air_date),
+    resume: resultat.overview || null,
+    jaquette_url: resultat.poster_path ? IMAGES + resultat.poster_path : null,
+    popularite: resultat.popularity ?? 0,
+  }));
+}
+
+/** Fiche complete, avec le casting et les genres. */
+export async function detailler(tmdbId, categorie = "film") {
+  const chemin = categorie === "serie" ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
+  const donnees = await appeler(chemin, { append_to_response: "credits" });
+  if (!donnees) return null;
+
+  const equipe = donnees.credits?.crew ?? [];
+  const distribution = donnees.credits?.cast ?? [];
+
+  const intervenants = [];
+
+  for (const membre of equipe) {
+    const role =
+      membre.job === "Director"
+        ? "realisateur"
+        : /Screenplay|Writer|Story/.test(membre.job)
+          ? "scenariste"
+          : /Original Music|Composer/.test(membre.job)
+            ? "compositeur"
+            : null;
+    if (role) intervenants.push({ nom: membre.name, role });
+  }
+
+  // L'ordre du casting TMDB reflete l'ordre au generique : on le conserve,
+  // c'est ce qui distingue le premier role d'une silhouette.
+  distribution.slice(0, 15).forEach((acteur, rang) => {
+    intervenants.push({
+      nom: acteur.name,
+      role: "acteur",
+      personnage: acteur.character || null,
+      ordre: rang,
+    });
+  });
+
+  return {
+    tmdb_id: donnees.id,
+    titre: donnees.title ?? donnees.name,
+    titre_original: donnees.original_title ?? donnees.original_name,
+    annee: annee(donnees.release_date ?? donnees.first_air_date),
+    resume: donnees.overview || null,
+    duree_min: donnees.runtime ?? donnees.episode_run_time?.[0] ?? null,
+    genres: (donnees.genres ?? []).map((genre) => genre.name),
+    jaquette_url: donnees.poster_path ? IMAGES + donnees.poster_path : null,
+    intervenants,
+    source: "tmdb",
+  };
+}
+
+/**
+ * Enchaine recherche et detail : rapproche un titre connu de la meilleure
+ * fiche TMDB. Retourne null si la cle manque ou si rien ne correspond.
+ */
+export async function enrichir(titre, { categorie = "film", anneeIndice = null } = {}) {
+  const candidats = await chercher(titre, { categorie, anneeIndice });
+  if (candidats.length === 0) return null;
+
+  // A annee egale, le titre le plus populaire est presque toujours le bon.
+  const meilleur = anneeIndice
+    ? (candidats.find((c) => c.annee === anneeIndice) ?? candidats[0])
+    : candidats[0];
+
+  return detailler(meilleur.tmdb_id, categorie);
+}

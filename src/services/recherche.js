@@ -1,0 +1,188 @@
+// Orchestration de la recherche de metadonnees.
+//
+// C'est ici que se joue le pont entre un code-barres et une fiche exploitable :
+//
+//   EAN ou ISBN
+//      |
+//      +--> BnF          titre fiable, annee, auteurs, editeur
+//      |
+//      +--> TMDB         si video  : jaquette, casting, resume, genres
+//      +--> Google Books si papier : couverture, resume, pagination
+//      |
+//      v
+//   fiche candidate, a valider a la main
+//
+// Aucune source ne resout la totalite des codes-barres. La fonction renvoie
+// toujours un resultat, meme vide, en indiquant ce qui a fonctionne et ce qui
+// a echoue : c'est l'ecran de validation qui tranche, pas ce module.
+
+import * as bnf from "./bnf.js";
+import * as googleBooks from "./googleBooks.js";
+import * as tmdb from "./tmdb.js";
+import { estIsbn, estValide, normaliser } from "./codes.js";
+
+/** Fusionne les intervenants de plusieurs sources sans creer de doublons. */
+function fusionnerIntervenants(...listes) {
+  const vus = new Map();
+  for (const liste of listes) {
+    for (const personne of liste ?? []) {
+      const nom = String(personne.nom ?? "").trim();
+      if (nom.length < 2) continue;
+      const cle = `${nom.toLowerCase()}|${personne.role}`;
+      // La premiere source qui cite la personne fait foi, mais une source
+      // ulterieure peut completer le personnage ou l'ordre au generique.
+      if (vus.has(cle)) {
+        const existant = vus.get(cle);
+        existant.personnage ??= personne.personnage ?? null;
+        existant.ordre ??= personne.ordre ?? null;
+      } else {
+        vus.set(cle, {
+          nom,
+          role: personne.role,
+          personnage: personne.personnage ?? null,
+          ordre: personne.ordre ?? null,
+        });
+      }
+    }
+  }
+  return [...vus.values()];
+}
+
+function typeParDefaut({ estLivre, estVideo }) {
+  if (estLivre) return "bd";
+  if (estVideo) return "film";
+  return "film";
+}
+
+/**
+ * Resout un code-barres en fiche candidate.
+ *
+ * Le resultat contient toujours `code`, `trouve` et `sources`, meme en cas
+ * d'echec complet : l'interface de validation a besoin de savoir POURQUOI
+ * elle n'a rien, pour proposer la bonne action de repli.
+ */
+export async function resoudreCode(code) {
+  const propre = normaliser(code);
+  const rapport = { code: propre, trouve: false, sources: [], erreurs: [] };
+
+  if (!estValide(propre)) {
+    rapport.erreurs.push("code invalide : la cle de controle ne correspond pas");
+    return rapport;
+  }
+
+  const livre = estIsbn(propre);
+
+  let notice = null;
+  try {
+    notice = await bnf.chercherParCode(propre);
+    if (notice) rapport.sources.push("bnf");
+  } catch (erreur) {
+    rapport.erreurs.push(`BnF indisponible : ${erreur.message}`);
+  }
+
+  // Sans identification prealable, il n'y a rien a enrichir : ni TMDB ni
+  // Google Books ne savent partir d'un code-barres.
+  if (!notice) {
+    if (livre) {
+      try {
+        const volume = await googleBooks.chercherParIsbn(propre);
+        if (volume) {
+          rapport.sources.push("google_books");
+          return { ...rapport, trouve: true, ...composer(null, volume, livre, propre) };
+        }
+      } catch (erreur) {
+        rapport.erreurs.push(`Google Books indisponible : ${erreur.message}`);
+      }
+    }
+    rapport.erreurs.push("aucune source ne connait ce code");
+    return rapport;
+  }
+
+  let enrichissement = null;
+  try {
+    if (livre) {
+      enrichissement = await googleBooks.chercherParIsbn(propre);
+      if (enrichissement) rapport.sources.push("google_books");
+    } else if (tmdb.estConfigure()) {
+      enrichissement = await tmdb.enrichir(notice.titre, {
+        categorie: "film",
+        anneeIndice: notice.annee,
+      });
+      if (enrichissement) rapport.sources.push("tmdb");
+    } else {
+      rapport.erreurs.push("TMDB non configure : renseigner TMDB_API_KEY dans .env");
+    }
+  } catch (erreur) {
+    rapport.erreurs.push(`enrichissement impossible : ${erreur.message}`);
+  }
+
+  return { ...rapport, trouve: true, ...composer(notice, enrichissement, livre, propre) };
+}
+
+/** Assemble la fiche finale a partir des sources disponibles. */
+function composer(notice, enrichissement, livre, code) {
+  const titre = enrichissement?.titre || notice?.titre || null;
+
+  return {
+    fiche: {
+      type: typeParDefaut({ estLivre: livre, estVideo: notice?.estVideo }),
+      titre,
+      titre_original: enrichissement?.titre_original ?? null,
+      // L'annee de la BnF est celle de l'edition possedee, celle de TMDB celle
+      // de l'oeuvre. Les deux comptent, et elles different souvent.
+      annee_oeuvre: enrichissement?.annee ?? notice?.annee ?? null,
+      annee_edition: notice?.annee ?? null,
+      ean: livre ? null : code,
+      isbn: livre ? code : null,
+      tome: notice?.tome ?? null,
+      editeur: notice?.editeur ?? enrichissement?.editeur ?? null,
+      resume: enrichissement?.resume ?? null,
+      duree_min: enrichissement?.duree_min ?? null,
+      nb_pages: enrichissement?.nb_pages ?? null,
+      genres: enrichissement?.genres ?? [],
+      tmdb_id: enrichissement?.tmdb_id ?? null,
+      source: enrichissement?.source ?? notice?.source ?? "manuel",
+      supports: [{ support: livre ? "papier" : "bluray", quantite: 1 }],
+    },
+    jaquette_url: enrichissement?.jaquette_url ?? null,
+    intervenants: fusionnerIntervenants(notice?.intervenants, enrichissement?.intervenants),
+  };
+}
+
+/**
+ * Recherche par titre, utilisee quand le code-barres ne donne rien.
+ * Interroge TMDB pour les videos et Google Books pour le papier.
+ */
+export async function chercherParTitre(titre, { categorie = "film" } = {}) {
+  if (categorie === "livre") {
+    const volumes = await googleBooks.chercherParTitre(titre);
+    return volumes.map((volume) => ({
+      titre: volume.titre,
+      annee: volume.annee,
+      resume: volume.resume,
+      jaquette_url: volume.jaquette_url,
+      editeur: volume.editeur,
+      source: "google_books",
+    }));
+  }
+
+  if (tmdb.estConfigure()) {
+    const films = await tmdb.chercher(titre, { categorie });
+    if (films.length > 0) return films;
+  }
+
+  // Repli sur la BnF, qui ne demande aucune cle.
+  const notices = await bnf.chercherParTitre(titre);
+  return notices.map((notice) => ({
+    titre: notice.titre,
+    annee: notice.annee,
+    editeur: notice.editeur,
+    source: "bnf",
+  }));
+}
+
+export const etatSources = () => ({
+  bnf: true,
+  tmdb: tmdb.estConfigure(),
+  google_books: googleBooks.estConfigure(),
+});

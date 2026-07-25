@@ -1,0 +1,153 @@
+// Catalogue general de la BnF, API SRU.
+//
+// C'est le maillon indispensable de la chaine : un code-barres EAN identifie une
+// EDITION COMMERCIALE, alors que TMDB ne connait que des OEUVRES et n'offre
+// aucune recherche par code-barres. Le depot legal, lui, enregistre les
+// videogrammes et les livres commercialises en France avec leur EAN.
+//
+// Gratuite, sans cle, sans inscription. Couverture excellente sur les editions
+// francaises, nulle sur les imports : l'appelant doit toujours prevoir le cas
+// ou aucune notice ne repond.
+
+import { estIsbn, estValide, normaliser } from "./codes.js";
+import { extraire, extraireBlocs, extraireTout } from "./xml.js";
+
+const RACINE = "http://catalogue.bnf.fr/api/SRU";
+const DELAI_MS = 12000;
+
+async function interroger(requete, nombre = 5) {
+  const url = new URL(RACINE);
+  url.searchParams.set("version", "1.2");
+  url.searchParams.set("operation", "searchRetrieve");
+  url.searchParams.set("query", requete);
+  url.searchParams.set("recordSchema", "dublincore");
+  url.searchParams.set("maximumRecords", String(nombre));
+
+  const reponse = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
+  if (!reponse.ok) {
+    throw new Error(`BnF a repondu ${reponse.status}`);
+  }
+  return reponse.text();
+}
+
+// La BnF ecrit les noms sous la forme "Penna, Joe (1987-....). Realisateur".
+// TMDB ecrit "Joe Penna". Sans ce nettoyage, la meme personne existerait en
+// double dans la base et un clic sur son nom ne ramenerait que la moitie de
+// ses films.
+export function nettoyerNom(brut) {
+  let nom = String(brut ?? "")
+    .replace(/\([^)]*\)/g, "")        // dates de naissance et de mort
+    .replace(/\.\s*[^.]*$/, "")        // fonction finale : ". Realisateur"
+    .trim()
+    .replace(/[.,;]+$/, "")
+    .trim();
+
+  // "Penna, Joe" devient "Joe Penna"
+  const inverse = nom.match(/^([^,]+),\s*(.+)$/);
+  if (inverse) {
+    nom = `${inverse[2].trim()} ${inverse[1].trim()}`;
+  }
+  return nom.replace(/\s+/g, " ").trim();
+}
+
+// La fonction exercee est indiquee en fin de chaine, apres le nom.
+// Attention aux radicaux : "Scenariste" ne contient pas "scenario".
+const FONCTIONS = [
+  [/r[ée]alisat/i, "realisateur"],
+  [/sc[ée]nar/i, "scenariste"],
+  [/dessin/i, "dessinateur"],
+  [/compos/i, "compositeur"],
+  [/act(eur|rice)|interpr[ée]t/i, "acteur"],
+  [/auteur|[ée]crivain/i, "auteur"],
+];
+
+export function deduireRole(brut, roleParDefaut) {
+  for (const [motif, role] of FONCTIONS) {
+    if (motif.test(brut)) return role;
+  }
+  return roleParDefaut;
+}
+
+/** Extrait l'annee d'une chaine libre ("2019", "DL 2019", "cop. 2018"). */
+function extraireAnnee(texte) {
+  const trouve = String(texte ?? "").match(/(1[89]\d{2}|20\d{2})/);
+  return trouve ? Number(trouve[1]) : null;
+}
+
+function lireNotice(bloc, estLivre) {
+  // La BnF colle la mention de responsabilite au titre :
+  // "Arctic / Joe Penna, real., scenario ; Mads Mikkelsen, act."
+  const titreBrut = (extraire(bloc, "dc:title") ?? "").split(" / ")[0].trim();
+
+  // Les tomes apparaissent dans le titre : "Ryle & Louis. 01"
+  const tome = titreBrut.match(/[.\s](\d{1,3})\s*$/);
+  const titre = (tome ? titreBrut.slice(0, tome.index) : titreBrut)
+    .replace(/[.,;:\s]+$/, "")
+    .trim();
+
+  // dc:creator porte le responsable principal, dc:contributor les autres.
+  // Quand la fonction n'est pas precisee, cette distinction est le meilleur
+  // indice disponible : inutile d'affirmer "realisateur" pour un simple
+  // contributeur.
+  const principaux = extraireTout(bloc, "dc:creator").map((brut) => ({
+    brut,
+    defaut: estLivre ? "auteur" : "realisateur",
+  }));
+  const secondaires = extraireTout(bloc, "dc:contributor").map((brut) => ({
+    brut,
+    defaut: estLivre ? "auteur" : "acteur",
+  }));
+
+  const vus = new Set();
+  const intervenants = [];
+  for (const { brut, defaut } of [...principaux, ...secondaires]) {
+    const nom = nettoyerNom(brut);
+    const role = deduireRole(brut, defaut);
+    const cle = `${nom}|${role}`;
+    if (nom.length > 1 && !vus.has(cle)) {
+      vus.add(cle);
+      intervenants.push({ nom, role });
+    }
+  }
+
+  const types = extraireTout(bloc, "dc:type").join(" ").toLowerCase();
+
+  return {
+    titre,
+    tome: tome ? Number(tome[1]) : null,
+    annee: extraireAnnee(extraire(bloc, "dc:date")),
+    editeur:
+      (extraire(bloc, "dc:publisher") ?? "").replace(/\s*\([^)]*\)\s*$/, "").trim() || null,
+    intervenants,
+    estVideo: /image anim|vid[ée]o|moving image/.test(types),
+    source: "bnf",
+  };
+}
+
+/**
+ * Cherche une notice par code-barres.
+ * Retourne null si le code est invalide ou inconnu de la BnF, ce qui est
+ * frequent sur les imports et les editions anciennes.
+ */
+export async function chercherParCode(code) {
+  const propre = normaliser(code);
+  if (!estValide(propre)) return null;
+
+  const livre = estIsbn(propre);
+  const xml = await interroger(`${livre ? "bib.isbn" : "bib.ean"} all "${propre}"`, 1);
+
+  const nombre = Number(extraire(xml, "srw:numberOfRecords") ?? 0);
+  if (nombre === 0) return null;
+
+  const blocs = extraireBlocs(xml, "srw:record");
+  if (blocs.length === 0) return null;
+
+  return { ...lireNotice(blocs[0], livre), code: propre, estLivre: livre };
+}
+
+/** Recherche de secours, par titre, quand le code-barres ne donne rien. */
+export async function chercherParTitre(titre, estLivre = false) {
+  if (!titre || titre.trim().length < 2) return [];
+  const xml = await interroger(`bib.title all "${titre.replace(/"/g, "")}"`, 8);
+  return extraireBlocs(xml, "srw:record").map((bloc) => lireNotice(bloc, estLivre));
+}
