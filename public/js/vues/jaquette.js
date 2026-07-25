@@ -33,7 +33,14 @@ export function editeurJaquette(item = {}) {
     retiree: false,
   };
 
-  const zoneApercu = element("div", { class: "fiche-jaquette", style: "max-width:150px" });
+  // tabindex rend l'apercu focalisable, sans quoi il ne recevrait jamais
+  // d'evenement de collage.
+  const zoneApercu = element("div", {
+    class: "fiche-jaquette",
+    style: "max-width:150px;cursor:pointer",
+    tabIndex: 0,
+    title: "Glissez une image ici, ou cliquez puis collez avec Ctrl+V",
+  });
 
   const rendreApercu = () => {
     zoneApercu.replaceChildren(
@@ -54,8 +61,8 @@ export function editeurJaquette(item = {}) {
     style: "padding:.3rem",
   });
 
-  champFichier.addEventListener("change", () => {
-    const fichier = champFichier.files?.[0];
+  /** Charge une image, d'ou qu'elle vienne : champ, glisser-deposer, collage. */
+  const charger = (fichier, origine = "fichier") => {
     if (!fichier) return;
 
     if (!TYPES.includes(fichier.type)) {
@@ -81,11 +88,58 @@ export function editeurJaquette(item = {}) {
       etat.retiree = false;
       champUrl.value = "";
       rendreApercu();
-      notifier(`Jaquette chargee (${octetsLisibles(fichier.size)}).`, "succes");
+      notifier(`Jaquette chargee depuis le ${origine} (${octetsLisibles(fichier.size)}).`, "succes");
     };
-    lecteur.onerror = () => notifier("Lecture du fichier impossible.", "erreur");
+    lecteur.onerror = () => notifier("Lecture de l'image impossible.", "erreur");
     lecteur.readAsDataURL(fichier);
+  };
+
+  champFichier.addEventListener("change", () => charger(champFichier.files?.[0]));
+
+  // Glisser-deposer sur l'apercu. Les deux premiers ecouteurs sont obligatoires :
+  // sans annuler le comportement par defaut, le navigateur quitte la page pour
+  // afficher l'image deposee.
+  for (const evenement of ["dragenter", "dragover"]) {
+    zoneApercu.addEventListener(evenement, (declencheur) => {
+      declencheur.preventDefault();
+      zoneApercu.style.borderColor = "var(--accent)";
+    });
+  }
+  zoneApercu.addEventListener("dragleave", () => {
+    zoneApercu.style.borderColor = "";
   });
+  zoneApercu.addEventListener("drop", (declencheur) => {
+    declencheur.preventDefault();
+    zoneApercu.style.borderColor = "";
+
+    const fichier = declencheur.dataTransfer?.files?.[0];
+    if (fichier) return charger(fichier, "glisser-deposer");
+
+    // Une image glissee depuis un autre onglet n'arrive pas comme un fichier
+    // mais comme son adresse.
+    const adresse = declencheur.dataTransfer?.getData("text/uri-list")
+      || declencheur.dataTransfer?.getData("text/plain");
+    if (adresse?.startsWith("http")) {
+      champUrl.value = adresse;
+      champUrl.dispatchEvent(new Event("change"));
+    }
+  });
+
+  // Collage. C'est le chemin le plus rapide en pratique : sur les BD et mangas
+  // francais, aucune source gratuite ne fournit de couverture fiable, et la
+  // sequence "clic droit, copier l'image, coller ici" evite d'enregistrer un
+  // fichier pour le retrouver ensuite.
+  const surCollage = (declencheur) => {
+    for (const element of declencheur.clipboardData?.items ?? []) {
+      if (element.type?.startsWith("image/")) {
+        declencheur.preventDefault();
+        charger(element.getAsFile(), "presse-papier");
+        return;
+      }
+    }
+  };
+  zoneApercu.addEventListener("paste", surCollage);
+  champUrl.addEventListener("paste", surCollage);
 
   champUrl.addEventListener("change", () => {
     const valeur = champUrl.value.trim();
@@ -128,7 +182,7 @@ export function editeurJaquette(item = {}) {
         element("p", {
           class: "compteur",
           style: "margin:.4rem 0 0",
-          texte: `JPEG, PNG, WebP ou GIF, ${octetsLisibles(TAILLE_MAX)} au maximum. L'image est stockee dans la base, pas en lien externe.`,
+          texte: `Vous pouvez aussi glisser une image sur l'apercu, ou cliquer dessus et coller avec Ctrl+V. JPEG, PNG, WebP ou GIF, ${octetsLisibles(TAILLE_MAX)} au maximum. L'image est stockee dans la base, pas en lien externe.`,
         }),
       ]),
     ]),
