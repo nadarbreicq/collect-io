@@ -26,14 +26,26 @@ Consigne particuliere de l'utilisateur (peut etre vide) : $ARGUMENTS
    S'il n'y a qu'une seule intention, faire un seul commit. Indexer explicitement les
    fichiers de chaque commit, ne jamais utiliser `git add -A` ni `git add .`.
 
-4. Rediger les messages selon les conventions du projet :
-   - en francais, a l'imperatif ("Ajoute la route de recherche", pas "Ajout de...")
-   - une ligne de resume courte, sans point final
-   - un corps facultatif, separe par une ligne vide, qui explique le POURQUOI plutot
-     que le quoi : le diff dit deja ce qui a change
+4. Rediger les messages au format **Conventional Commits**, en anglais :
+
+       <type>(<portee>): <description>
+
+   - Types : `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
+     `style`, `chore`. Choisir selon la nature du changement, pas selon les fichiers
+     touches : modifier `db.js` pour corriger un bug donne `fix(db)`, pas `feat(db)`.
+   - Portees du projet : `db`, `api`, `scan`, `metadata`, `ui`, `backup`, `docker`,
+     `repo`, `deps`. L'omettre si le changement est transverse.
+   - Description a l'imperatif present, en minuscule, sans point final, 72 caracteres
+     au maximum (`add search filters`, pas `Added search filters.`).
+   - Corps facultatif, separe par une ligne vide, expliquant le POURQUOI plutot que le
+     quoi : le diff dit deja ce qui a change.
+   - Rupture de compatibilite : `!` apres la portee et un pied `BREAKING CHANGE:`.
    - **aucune ligne `Co-Authored-By`, aucune mention d'un assistant, d'un outil ou
      d'un modele, nulle part dans le message**
    - pas d'emoji
+
+   La reference complete, avec les tableaux de types et de portees, est dans
+   `CLAUDE.md`. En cas de doute sur une portee, s'y reporter plutot qu'en inventer une.
 
 5. Commiter. **Ne pas pousser** : le push est une demande separee.
 

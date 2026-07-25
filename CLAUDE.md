@@ -15,11 +15,71 @@ session : ce qui est ici n'a pas a etre reexplique.
 
 ## Commits
 
-- **Ne jamais ajouter de ligne `Co-Authored-By`**, ni aucune mention d'un assistant, d'un
-  outil ou d'un modele dans le message de commit ou dans le corps d'une pull request.
+Le projet suit **Conventional Commits 1.0.0** (https://www.conventionalcommits.org).
+Messages **en anglais**, contrairement a la documentation qui reste en francais.
+
+    <type>(<portee>): <description>
+
+    <corps facultatif>
+
+    <pied facultatif>
+
+### Types
+
+| Type | Quand l'employer |
+|---|---|
+| `feat` | Ajoute une fonctionnalite visible par l'utilisateur |
+| `fix` | Corrige un bug |
+| `docs` | Ne touche qu'a la documentation |
+| `refactor` | Reecrit du code sans changer son comportement |
+| `perf` | Ameliore les performances |
+| `test` | Ajoute ou corrige des tests |
+| `build` | Touche au systeme de construction ou aux dependances |
+| `ci` | Touche a l'integration continue |
+| `style` | Mise en forme seule, sans effet sur le sens du code |
+| `chore` | Tache d'entretien qui n'entre dans aucune autre categorie |
+
+### Portees propres a ce projet
+
+| Portee | Perimetre |
+|---|---|
+| `db` | Schema, requetes, migrations, `better-sqlite3` |
+| `api` | Routes Express, format des reponses |
+| `scan` | Saisie par lecteur de codes-barres, file d'attente, traitement par lot |
+| `metadata` | Appels a la BnF, TMDB, Google Books, et rapprochement des fiches |
+| `ui` | Frontend servi par Express |
+| `backup` | Sauvegarde de la base, rclone, planification |
+| `docker` | Dockerfile, docker-compose, deploiement |
+| `repo` | Structure du depot, `.gitignore`, conventions, commandes |
+| `deps` | Dependances npm |
+
+La portee est facultative : l'omettre quand la modification est transverse.
+
+### Regles de redaction
+
+- Description en anglais, a l'imperatif present (`add`, `fix`, `move`, jamais `added`
+  ni `adds`), en minuscule, sans point final, 72 caracteres au maximum.
+- Corps facultatif, separe par une ligne vide, expliquant le POURQUOI plutot que le
+  quoi : le diff dit deja ce qui a change.
+- Rupture de compatibilite : `!` apres la portee (`feat(api)!: ...`) et un pied
+  `BREAKING CHANGE: <explication>`.
+- **Ne jamais ajouter de ligne `Co-Authored-By`**, ni aucune mention d'un assistant,
+  d'un outil ou d'un modele, ni dans le message ni dans le corps d'une pull request.
   L'auteur du depot est le seul signataire.
-- Messages rediges en francais, a l'imperatif, une ligne de resume courte, puis un corps
-  facultatif expliquant le pourquoi plutot que le quoi.
+- Pas d'emoji.
+
+### Exemples
+
+    feat(scan): queue barcodes locally before batch lookup
+    fix(db): enable foreign keys on every connection
+    feat(metadata): resolve EAN through the BnF SRU catalogue
+    docs(db): document the item_supports table
+    refactor(api): extract search filters into a dedicated module
+    chore(repo): ignore SQLite side files
+    feat(api)!: return items as a paginated envelope
+
+### Regles d'usage
+
 - Ne jamais commiter ni pousser sans demande explicite.
 - Ne jamais commiter directement sur `main` sans y avoir ete invite.
 
