@@ -7,10 +7,13 @@ import {
   TYPES,
   ROLES,
   element,
+  estLu,
   fermerFenetre,
   jaquetteDe,
+  libelleBasculeVu,
   libelleRole,
   libelleType,
+  libelleVu,
   notifier,
   ouvrirFenetre,
   resumerSupports,
@@ -237,7 +240,9 @@ function consultation(item, options) {
           item.supports?.length
             ? element("span", { class: "etiquette", texte: resumerSupports(item.supports) })
             : null,
-          item.vu ? element("span", { class: "etiquette succes", texte: "Vu" }) : null,
+          item.vu
+            ? element("span", { class: "etiquette succes", texte: libelleVu(item.type) })
+            : null,
           item.prete_a
             ? element("span", { class: "etiquette alerte", texte: `Prete a ${item.prete_a}` })
             : null,
@@ -260,7 +265,7 @@ function consultation(item, options) {
           info("Pages", item.nb_pages),
           info("Genres", (item.genres ?? []).join(", ")),
           info("Emplacement", item.emplacement),
-          info("Vu le", item.vu_le),
+          info(`${libelleVu(item.type)} le`, item.vu_le),
           info("Code-barres", item.ean || item.isbn),
           info("Contenu", item.contenu),
           info("Notes", item.notes),
@@ -295,13 +300,14 @@ function consultation(item, options) {
         onclick: () => ouvrirFenetre(formulaire(item, options)),
       }),
       element("button", {
-        texte: item.vu ? "Marquer comme non vu" : "Marquer comme vu",
+        texte: libelleBasculeVu(item.type, item.vu),
         onclick: async () => {
           const modifie = await api.modifierItem(item.id, {
             vu: item.vu ? 0 : 1,
             vu_le: item.vu ? null : new Date().toISOString().slice(0, 10),
           });
-          notifier(modifie.vu ? "Marque comme vu." : "Marque comme non vu.", "succes");
+          const participe = estLu(item.type) ? "lu" : "vu";
+          notifier(`Marque comme ${modifie.vu ? "" : "non "}${participe}.`, "succes");
           options.surEnregistrement?.(modifie);
           ouvrirFenetre(consultation(modifie, options));
         },

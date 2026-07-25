@@ -65,9 +65,11 @@ function barreFiltres(rafraichir, emplacements) {
   return element("div", { class: "filtres" }, [
     choix("type", "Tous les types", Object.entries(TYPES)),
     choix("support", "Tous les supports", Object.entries(SUPPORTS)),
-    choix("vu", "Vus et non vus", [
-      ["1", "Deja vus"],
-      ["0", "Pas encore vus"],
+    // Le filtre porte sur tous les types a la fois : son libelle couvre donc
+    // les deux verbes, la ou une fiche isolee sait dire "vu" ou "lu".
+    choix("vu", "Vus ou lus : tous", [
+      ["1", "Deja vus ou lus"],
+      ["0", "Pas encore vus ni lus"],
     ]),
     emplacements.length > 0
       ? choix(

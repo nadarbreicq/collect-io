@@ -145,6 +145,21 @@ export const ROLES = {
   interprete: "Interprete",
 };
 
+// On regarde un film, on lit une BD. La base ne connait qu'une colonne `vu`,
+// mais l'interface doit parler la langue de l'objet qu'elle affiche.
+const TYPES_LUS = new Set(["bd", "manga", "artbook"]);
+
+export const estLu = (type) => TYPES_LUS.has(type);
+
+/** "Lu" ou "Vu", selon le type. */
+export const libelleVu = (type) => (estLu(type) ? "Lu" : "Vu");
+
+/** Libelle du bouton qui bascule l'etat, selon le type et l'etat courant. */
+export function libelleBasculeVu(type, vu) {
+  const participe = estLu(type) ? "lu" : "vu";
+  return vu ? `Marquer comme non ${participe}` : `Marquer comme ${participe}`;
+}
+
 export const libelleType = (cle) => TYPES[cle] ?? cle;
 export const libelleSupport = (cle) => SUPPORTS[cle] ?? cle;
 export const libelleRole = (cle) => ROLES[cle] ?? cle;
@@ -196,7 +211,7 @@ export function jaquetteDe(item, classe = "vignette-image") {
     item.prete_a
       ? element("span", { class: "pastille prete", texte: "Prete" })
       : item.vu
-        ? element("span", { class: "pastille vu", texte: "Vu" })
+        ? element("span", { class: "pastille vu", texte: libelleVu(item.type) })
         : null,
   ]);
 }
