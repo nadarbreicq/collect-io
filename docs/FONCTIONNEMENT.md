@@ -340,7 +340,8 @@ l'est par rien.
 | Ou | PC Linux, en local | Serveur Ubuntu |
 | Node | 22 LTS via nvm | image `node:22-slim` |
 | Lancement | `npm start` | conteneur Docker via Portainer |
-| Base | fichier local, hors du depot | volume Docker monte sur `/data` |
+| Base | `../data/catalogue.db`, hors du depot | volume Docker monte sur `/data` |
+| Chemin | defini par `DB_PATH`, jamais en dur | defini par `DB_PATH` dans le compose |
 
 Le developpement se fait d'abord en local sans Docker. La conteneurisation vient une fois
 l'application stable, pour ne pas melanger deux apprentissages (bug de code contre erreur
