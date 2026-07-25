@@ -1,0 +1,41 @@
+# Dependances
+node_modules/
+
+# Base de donnees : ne doit JAMAIS entrer dans le depot.
+# Elle vit dans un dossier separe, hors du depot (voir docs/CONTEXT.md).
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+catalogue-data/
+
+# Sauvegardes de la base
+backups/
+*.backup
+*.bak
+
+# Secrets : cles d'API, jetons, configuration rclone.
+# rclone.conf contient les jetons OAuth Google Drive : le commiter donnerait
+# acces au Drive a quiconque lit le depot.
+.env
+.env.*
+!.env.example
+rclone.conf
+*.pem
+*.key
+credentials*.json
+token*.json
+
+# Notes personnelles : lisibles par moi seul, jamais poussees
+private/
+
+# Editeurs et systeme
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
