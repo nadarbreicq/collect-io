@@ -17,6 +17,7 @@ import {
   SUPPORTS,
   TYPES,
   element,
+  libelleType,
   messageVide,
   notifier,
   vider,
@@ -28,37 +29,41 @@ const file = [];
 let resultats = [];
 let traitementEnCours = false;
 
-function zoneSaisie(rendre) {
+// Deux facons de travailler, selon ce qu'on a devant soi.
+//
+// "lot" : on bipe une pile entiere sans rien attendre, puis on traite tout d'un
+// coup et on valide en bloc. C'est le mode du gros stock.
+//
+// "suite" : on bipe, la fiche arrive, on valide, on bipe le suivant. Plus lent
+// par article, mais on garde la main sur chacun, ce qui convient aux nouveaux
+// achats et aux cas douteux.
+let mode = "lot";
+
+// Ce qui vient d'etre ajoute en mode suite, pour voir defiler son travail.
+let derniers = [];
+let rechercheEnCours = false;
+
+function zoneSaisie({ aide, surCode, desactive = false }) {
   const champ = element("input", {
     type: "text",
     id: "champ-scan",
-    placeholder: "Bipez un code-barres",
+    placeholder: desactive ? "Recherche en cours..." : "Bipez un code-barres",
     autocomplete: "off",
     autofocus: true,
+    disabled: desactive,
   });
 
-  const zone = element("div", { class: "scan-zone actif" }, [
-    element("p", { class: "scan-aide", texte: "Le champ ci-dessous garde le focus : bipez les boitiers les uns apres les autres." }),
+  const zone = element("div", { class: `scan-zone${desactive ? "" : " actif"}` }, [
+    element("p", { class: "scan-aide", texte: aide }),
     champ,
   ]);
-
-  const ajouter = (code) => {
-    const propre = String(code).trim();
-    if (!propre) return;
-
-    if (file.includes(propre)) {
-      notifier(`Code deja dans la file : ${propre}`, "");
-      return;
-    }
-    file.push(propre);
-    rendre();
-  };
 
   champ.addEventListener("keydown", (evenement) => {
     if (evenement.key !== "Enter") return;
     evenement.preventDefault();
-    ajouter(champ.value);
+    const propre = champ.value.trim();
     champ.value = "";
+    if (propre) surCode(propre);
   });
 
   // Le lecteur ne "clique" jamais : si le focus se perd (clic ailleurs dans la
@@ -163,7 +168,7 @@ function fichePourAjout(resultat) {
 }
 
 /** Un resultat du traitement par lot, pret a etre valide ou corrige. */
-function carteCandidat(resultat, rendre) {
+function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
   const retirer = () => {
     resultats = resultats.filter((autre) => autre !== resultat);
     rendre();
@@ -331,8 +336,9 @@ function carteCandidat(resultat, rendre) {
         onclick: async (evenement) => {
           evenement.target.disabled = true;
           try {
-            await api.creerItem(fichePourAjout(resultat));
-            notifier(`"${fiche.titre}" ajoute a la collection.`, "succes");
+            const cree = await api.creerItem(fichePourAjout(resultat));
+            notifier(`"${cree.titre}" ajoute a la collection.`, "succes");
+            apresAjout?.(cree);
             retirer();
           } catch (erreur) {
             notifier(erreur.message, "erreur");
@@ -474,44 +480,172 @@ function barreSelection(rendre) {
 }
 
 
+function onglets(rendre) {
+  const onglet = (cle, libelle, description) =>
+    element("button", {
+      class: mode === cle ? "principal" : "",
+      texte: libelle,
+      title: description,
+      onclick: () => {
+        mode = cle;
+        rendre();
+      },
+    });
+
+  return element("div", { class: "rangee", style: "margin-bottom:1.25rem" }, [
+    onglet("lot", "Par lot", "Biper toute une pile, puis tout traiter et valider en bloc"),
+    onglet("suite", "A la suite", "Biper, verifier, valider, biper le suivant"),
+  ]);
+}
+
+/** Mode "par lot" : la file s'accumule, le traitement vient ensuite. */
+function rendreLot(racine, rendre) {
+  racine.append(
+    element("p", {
+      class: "sous-titre",
+      texte: "Bipez toute une pile sans attendre, puis lancez le traitement en une seule fois.",
+    }),
+    zoneSaisie({
+      aide: "Le champ garde le focus : bipez les boitiers les uns apres les autres.",
+      surCode: (code) => {
+        if (file.includes(code)) {
+          notifier(`Code deja dans la file : ${code}`, "");
+          return;
+        }
+        file.push(code);
+        rendre();
+      },
+    }).zone,
+    listeFile(rendre),
+  );
+
+  if (resultats.length > 0) {
+    racine.append(
+      element("h2", { texte: `A valider (${resultats.length})` }),
+      element("p", {
+        class: "compteur",
+        style: "margin-top:-.5rem",
+        texte: "Aucune source ne resout la totalite des codes-barres : cette etape de validation fait partie du fonctionnement normal.",
+      }),
+      barreSelection(rendre),
+      element(
+        "div",
+        { class: "liste" },
+        resultats.map((resultat) => carteCandidat(resultat, rendre)),
+      ),
+    );
+  } else if (file.length === 0) {
+    racine.append(
+      messageVide(
+        "Rien a valider pour l'instant",
+        "Les fiches trouvees apparaitront ici apres le traitement du lot.",
+      ),
+    );
+  }
+}
+
+/** Mode "a la suite" : un article a la fois, du bip a la validation. */
+function rendreSuite(racine, rendre) {
+  const chercher = async (code) => {
+    rechercheEnCours = true;
+    rendre();
+    try {
+      const resultat = await api.scanner(code);
+      resultat.selectionne = true;
+      resultat.typeChoisi = resultat.fiche?.type ?? "film";
+      resultat.supportChoisi = resultat.fiche?.supports?.[0]?.support ?? "bluray";
+      resultats = [resultat];
+    } catch (erreur) {
+      notifier(erreur.message, "erreur");
+      resultats = [];
+    } finally {
+      rechercheEnCours = false;
+      rendre();
+    }
+  };
+
+  racine.append(
+    element("p", {
+      class: "sous-titre",
+      texte: "Bipez un article, verifiez la fiche, validez, puis bipez le suivant.",
+    }),
+    zoneSaisie({
+      aide: rechercheEnCours
+        ? "Interrogation de la BnF, de TMDB et de Google Books..."
+        : "Bipez un article. La fiche apparait juste en dessous.",
+      surCode: chercher,
+      desactive: rechercheEnCours,
+    }).zone,
+  );
+
+  if (resultats.length > 0) {
+    racine.append(
+      element(
+        "div",
+        { class: "liste" },
+        resultats.map((resultat) =>
+          carteCandidat(resultat, rendre, {
+            apresAjout: (item) => {
+              derniers = [item, ...derniers].slice(0, 12);
+            },
+          }),
+        ),
+      ),
+    );
+  } else if (!rechercheEnCours) {
+    racine.append(
+      messageVide(
+        "En attente d'un code-barres",
+        "La fiche s'affichera ici des le premier bip.",
+      ),
+    );
+  }
+
+  if (derniers.length > 0) {
+    racine.append(
+      element("h2", { texte: `Ajoutes dans cette session (${derniers.length})` }),
+      element(
+        "div",
+        { class: "liste" },
+        derniers.map((item) =>
+          element("div", { class: "ligne" }, [
+            element("a", {
+              class: "ligne-titre",
+              href: "#/collection",
+              texte: item.titre,
+            }),
+            element("span", {
+              class: "ligne-meta pousse",
+              texte: [
+                libelleType(item.type),
+                item.tome ? `T. ${item.tome}` : null,
+                item.annee_oeuvre,
+              ]
+                .filter(Boolean)
+                .join(" - "),
+            }),
+          ]),
+        ),
+      ),
+      element("button", {
+        class: "discret",
+        style: "margin-top:.5rem",
+        texte: "Effacer cette liste",
+        onclick: () => {
+          derniers = [];
+          rendre();
+        },
+      }),
+    );
+  }
+}
+
 export async function afficher(racine) {
   const rendre = () => {
     vider(racine);
-
-    racine.append(
-      element("h1", { texte: "Scanner" }),
-      element("p", {
-        class: "sous-titre",
-        texte: "Bipez les codes-barres a la chaine, puis lancez le traitement en une seule fois.",
-      }),
-    );
-
-    const { zone } = zoneSaisie(rendre);
-    racine.append(zone, listeFile(rendre));
-
-    if (resultats.length > 0) {
-      racine.append(
-        element("h2", { texte: `A valider (${resultats.length})` }),
-        element("p", {
-          class: "compteur",
-          style: "margin-top:-.5rem",
-          texte: "Aucune source ne resout la totalite des codes-barres : cette etape de validation fait partie du fonctionnement normal.",
-        }),
-        barreSelection(rendre),
-        element(
-          "div",
-          { class: "liste" },
-          resultats.map((resultat) => carteCandidat(resultat, rendre)),
-        ),
-      );
-    } else if (file.length === 0) {
-      racine.append(
-        messageVide(
-          "Rien a valider pour l'instant",
-          "Les fiches trouvees apparaitront ici apres le traitement du lot.",
-        ),
-      );
-    }
+    racine.append(element("h1", { texte: "Scanner" }), onglets(rendre));
+    if (mode === "lot") rendreLot(racine, rendre);
+    else rendreSuite(racine, rendre);
   };
 
   rendre();
