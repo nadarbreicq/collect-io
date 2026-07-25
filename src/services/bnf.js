@@ -10,7 +10,7 @@
 // ou aucune notice ne repond.
 
 import { estIsbn, estValide, normaliser } from "./codes.js";
-import { extraire, extraireBlocs, extraireTout } from "./xml.js";
+import { decoder, extraire, extraireBlocs, extraireTout } from "./xml.js";
 
 const RACINE = "http://catalogue.bnf.fr/api/SRU";
 const DELAI_MS = 12000;
@@ -177,9 +177,112 @@ export async function chercherParCode(code) {
   return { ...lireNotice(blocs[0], livre), code: propre, estLivre: livre };
 }
 
-/** Recherche de secours, par titre, quand le code-barres ne donne rien. */
+/**
+ * Recherche par titre, quand le code-barres ne donne rien.
+ *
+ * Interroge en UNIMARC et non en Dublin Core, pour une raison precise : le
+ * Dublin Core n'expose pas le code-barres, alors que la zone 073 le porte.
+ *
+ * Or c'est justement lui qui compte ici. Une recherche sur "Gladiator" remonte
+ * huit editions differentes ; seul l'EAN affiche a cote permet de reconnaitre
+ * celle qu'on a en main. C'est ce qui transforme un repli approximatif en
+ * identification certaine.
+ */
 export async function chercherParTitre(titre, estLivre = false) {
   if (!titre || titre.trim().length < 2) return [];
-  const xml = await interroger(`bib.title all "${titre.replace(/"/g, "")}"`, 8);
-  return extraireBlocs(xml, "srw:record").map((bloc) => lireNotice(bloc, estLivre));
+
+  const url = new URL(RACINE);
+  url.searchParams.set("version", "1.2");
+  url.searchParams.set("operation", "searchRetrieve");
+  url.searchParams.set("query", `bib.title all "${titre.replace(/"/g, "")}"`);
+  url.searchParams.set("recordSchema", "unimarcxchange");
+  url.searchParams.set("maximumRecords", "12");
+
+  const reponse = await fetch(url, { signal: AbortSignal.timeout(DELAI_MS) });
+  if (!reponse.ok) throw new Error(`BnF a repondu ${reponse.status}`);
+
+  return extraireBlocs(await reponse.text(), "srw:record").map((bloc) =>
+    lireNoticeUnimarc(bloc, estLivre),
+  );
 }
+
+/** Valeur d'un sous-champ UNIMARC, par exemple la zone 200 sous-champ a. */
+function sousChamp(bloc, zone, code) {
+  const champ = bloc.match(
+    new RegExp(`<mxc:datafield tag="${zone}"[^>]*>([\\s\\S]*?)</mxc:datafield>`),
+  );
+  if (!champ) return null;
+  const valeur = champ[1].match(
+    new RegExp(`<mxc:subfield code="${code}">([\\s\\S]*?)</mxc:subfield>`),
+  );
+  return valeur ? decoder(valeur[1]) : null;
+}
+
+/** Toutes les occurrences d'une zone repetable, avec leurs sous-champs. */
+function zonesRepetees(bloc, zones) {
+  const motif = new RegExp(
+    `<mxc:datafield tag="(${zones.join("|")})"[^>]*>([\\s\\S]*?)</mxc:datafield>`,
+    "g",
+  );
+  return [...bloc.matchAll(motif)].map((trouve) => trouve[2]);
+}
+
+function lireNoticeUnimarc(bloc, estLivre) {
+  const titreBrut = sousChamp(bloc, "200", "a") ?? "";
+  const { titre, tome } = separerTome(titreBrut);
+
+  const intervenants = [];
+  const vus = new Set();
+
+  for (const champ of zonesRepetees(bloc, ["700", "701", "702", "710", "711", "712"])) {
+    const nom = champ.match(/<mxc:subfield code="a">([\s\S]*?)<\/mxc:subfield>/);
+    const prenom = champ.match(/<mxc:subfield code="b">([\s\S]*?)<\/mxc:subfield>/);
+    if (!nom) continue;
+
+    const complet = [prenom && decoder(prenom[1]), decoder(nom[1])].filter(Boolean).join(" ").trim();
+    if (complet.length <= 1) continue;
+
+    // Une personne peut porter plusieurs codes de fonction, et c'est une
+    // information, pas une redondance : Jean-Pierre Jeunet est credite 300 et
+    // 690 sur Amelie Poulain, parce qu'il en est bien le realisateur ET le
+    // co-scenariste. Chaque code connu donne donc une ligne.
+    const codes = [...champ.matchAll(/<mxc:subfield code="4">([\s\S]*?)<\/mxc:subfield>/g)].map(
+      (trouve) => trouve[1].trim(),
+    );
+    const roles = codes.map((code) => CODES_FONCTION[code]).filter(Boolean);
+
+    for (const role of roles.length > 0 ? roles : [estLivre ? "auteur" : "acteur"]) {
+      const cle = `${complet}|${role}`;
+      if (!vus.has(cle)) {
+        vus.add(cle);
+        intervenants.push({ nom: complet, role });
+      }
+    }
+  }
+
+  return {
+    titre,
+    tome,
+    annee: extraireAnnee(sousChamp(bloc, "210", "d") ?? sousChamp(bloc, "214", "d")),
+    editeur: sousChamp(bloc, "210", "c") ?? sousChamp(bloc, "214", "c"),
+    // Le code-barres, absent du Dublin Core, qui distingue les editions.
+    ean: sousChamp(bloc, "073", "a"),
+    intervenants,
+    estVideo: !estLivre,
+    source: "bnf",
+  };
+}
+
+// Codes de fonction UNIMARC, releves sur des notices reelles de la BnF plutot
+// que devines : sur "Le fabuleux destin d'Amelie Poulain", Audrey Tautou porte
+// 005, Yann Tiersen 230, Jean-Pierre Jeunet 300 et 690, Guillaume Laurant 690.
+const CODES_FONCTION = {
+  "005": "acteur",
+  "230": "compositeur",
+  "300": "realisateur",
+  "690": "scenariste",
+  "070": "auteur",
+  "440": "dessinateur",
+  "590": "scenariste",
+  "010": "auteur",
+};

@@ -342,19 +342,34 @@ export async function chercherParTitre(titre, { categorie = "film" } = {}) {
     return classer(uniques, titre);
   }
 
-  if (tmdb.estConfigure()) {
-    const films = await tmdb.chercher(titre, { categorie });
-    if (films.length > 0) return classer(films, titre);
-  }
+  // TMDB et la BnF sont interrogees ensemble, et non l'une en repli de l'autre.
+  //
+  // Elles ne repondent pas a la meme question. TMDB decrit l'OEUVRE : jaquette,
+  // casting, resume. La BnF decrit l'EDITION physique, avec son code-barres, son
+  // editeur et son annee de parution. Or c'est un objet physique qu'on
+  // catalogue : voir "Gladiator, TF1 video 2002, EAN 3384442014847" a cote de la
+  // jaquette TMDB permet de reconnaitre le boitier qu'on a en main, ce que le
+  // titre seul ne permet jamais quand une oeuvre connait huit editions.
+  const [films, notices] = await Promise.all([
+    tmdb.estConfigure() ? tmdb.chercher(titre, { categorie }).catch(() => []) : [],
+    bnf.chercherParTitre(titre).catch(() => []),
+  ]);
 
-  // Repli sur la BnF, qui ne demande aucune cle.
-  const notices = await bnf.chercherParTitre(titre);
-  return notices.map((notice) => ({
-    titre: notice.titre,
-    annee: notice.annee,
-    editeur: notice.editeur,
-    source: "bnf",
-  }));
+  const propositions = [
+    ...films,
+    ...notices.map((notice) => ({
+      titre: notice.titre,
+      annee: notice.annee,
+      editeur: notice.editeur,
+      // Le code-barres est ce qui distingue deux editions du meme film.
+      ean: notice.ean,
+      tome: notice.tome,
+      intervenants: notice.intervenants,
+      source: "bnf",
+    })),
+  ];
+
+  return classer(propositions, titre);
 }
 
 export const etatSources = () => ({

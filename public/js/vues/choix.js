@@ -41,6 +41,9 @@ function vignetteProposition(proposition, surChoix) {
         class: "vignette-meta",
         texte: [proposition.annee, proposition.editeur].filter(Boolean).join(" - "),
       }),
+      proposition.ean
+        ? element("span", { class: "vignette-meta file-code", texte: proposition.ean })
+        : null,
     ],
   );
 }
@@ -94,12 +97,18 @@ export function ouvrirChoix({
           fiche: {
             titre: proposition.titre,
             annee_oeuvre: proposition.annee ?? null,
+            annee_edition: proposition.annee ?? null,
             editeur: proposition.editeur ?? null,
             resume: proposition.resume ?? null,
+            nb_pages: proposition.nb_pages ?? null,
+            tome: proposition.tome ?? null,
+            // La BnF identifie l'EDITION : son code-barres vaut identification
+            // du boitier, ce que le titre seul ne donne jamais.
+            ean: proposition.ean ?? null,
             source: proposition.source ?? "manuel",
           },
           jaquette_url: proposition.jaquette_url ?? null,
-          intervenants: [],
+          intervenants: proposition.intervenants ?? [],
         });
       }
       notifier(`Fiche "${proposition.titre}" appliquee.`, "succes");

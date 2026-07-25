@@ -66,6 +66,7 @@ export async function chercher(titre, { categorie = "film", anneeIndice = null }
     resume: resultat.overview || null,
     jaquette_url: resultat.poster_path ? IMAGES + resultat.poster_path : null,
     popularite: resultat.popularity ?? 0,
+    source: "tmdb",
   }));
 }
 
