@@ -101,7 +101,11 @@ export async function resoudreCode(code) {
     return rapport;
   }
 
+  // Remonte au frontend meme quand rien n'est trouve : le prefixe 978 ou 979
+  // suffit a savoir qu'il s'agit d'un livre, ce qui evite de proposer une
+  // saisie manuelle pre-remplie en Blu-ray.
   const livre = estIsbn(propre);
+  rapport.estLivre = livre;
 
   let notice = null;
   try {

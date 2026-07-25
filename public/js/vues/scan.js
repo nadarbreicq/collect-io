@@ -170,6 +170,16 @@ function carteCandidat(resultat, rendre) {
   };
 
   if (!resultat.trouve) {
+    // Un code inconnu reste informatif : son prefixe dit deja s'il s'agit d'un
+    // livre ou d'un videogramme. Autant pre-remplir la saisie manuelle en
+    // consequence plutot que de proposer systematiquement un Blu-ray.
+    const livre = Boolean(resultat.estLivre);
+    const prefill = {
+      type: livre ? "bd" : "film",
+      [livre ? "isbn" : "ean"]: resultat.code,
+      supports: [{ support: livre ? "papier" : "bluray", quantite: 1 }],
+    };
+
     return element("div", { class: "candidat" }, [
       element("div", { class: "candidat-image" }),
       element("div", {}, [
@@ -179,6 +189,17 @@ function carteCandidat(resultat, rendre) {
           style: "margin:.25rem 0",
           texte: resultat.erreurs?.join(" - ") || "Aucune source ne connait ce code.",
         }),
+
+        // Cas de loin le plus frequent, et il n'a rien d'anormal : le depot
+        // legal de la BnF accuse plusieurs mois de retard, et les autres bases
+        // suivent les parutions francaises recentes encore moins vite.
+        livre
+          ? element("p", {
+              class: "compteur",
+              style: "margin:0 0 .4rem",
+              texte: "Parution recente ? Les catalogues mettent souvent plusieurs mois a la referencer. La saisie a la main avec une photo de la couverture est alors le plus rapide.",
+            })
+          : null,
         element("div", { class: "rangee" }, [
           element("button", {
             texte: "Chercher par titre",
@@ -186,21 +207,20 @@ function carteCandidat(resultat, rendre) {
               ouvrirChoix({
                 titreInitial: "",
                 propositions: [],
-                categorie: "film",
+                categorie: livre ? "livre" : "film",
                 surChoix: (choisi) => {
                   resultat.trouve = true;
                   resultat.aChoisir = false;
                   resultat.confiance = 1;
                   resultat.sources = [choisi.fiche.source];
                   resultat.erreurs = [];
-                  resultat.fiche = {
-                    type: "film",
-                    ...choisi.fiche,
-                    ean: resultat.code,
-                    supports: [{ support: "bluray", quantite: 1 }],
-                  };
+                  // `prefill` en dernier : le code-barres, le type et le support
+                  // deduits du code priment sur ce que dit la fiche choisie.
+                  resultat.fiche = { ...choisi.fiche, ...prefill };
                   resultat.jaquette_url = choisi.jaquette_url ?? null;
                   resultat.intervenants = choisi.intervenants ?? [];
+                  resultat.typeChoisi = prefill.type;
+                  resultat.supportChoisi = prefill.supports[0].support;
                   resultat.selectionne = true;
                   rendre();
                 },
@@ -209,11 +229,7 @@ function carteCandidat(resultat, rendre) {
           element("button", {
             class: "discret",
             texte: "Saisir a la main",
-            onclick: () =>
-              ouvrirNouveau(
-                { ean: resultat.code, supports: [{ support: "bluray", quantite: 1 }] },
-                { surEnregistrement: retirer },
-              ),
+            onclick: () => ouvrirNouveau({ ...prefill }, { surEnregistrement: retirer }),
           }),
         ]),
       ]),
