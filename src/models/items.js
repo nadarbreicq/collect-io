@@ -170,9 +170,14 @@ export function lister(filtres = {}) {
   const parametres = {};
 
   if (filtres.q) {
+    // La recherche porte sur tout ce qui peut identifier un objet de memoire :
+    // son titre, mais aussi les gens qui y ont participe, la serie, l'editeur,
+    // ou une phrase du resume dont on se souvient sans retrouver le titre.
     conditions.push(`(
       i.titre LIKE @q OR i.titre_original LIKE @q OR i.editeur LIKE @q
       OR i.emplacement LIKE @q OR i.notes LIKE @q
+      OR i.resume LIKE @q OR i.contenu LIKE @q OR i.genres LIKE @q
+      OR i.ean = @exact OR i.isbn = @exact
       OR EXISTS (
         SELECT 1 FROM item_personnes ip
           JOIN personnes p ON p.id = ip.personne_id
@@ -181,6 +186,10 @@ export function lister(filtres = {}) {
       OR EXISTS (SELECT 1 FROM series s WHERE s.id = i.serie_id AND s.nom LIKE @q)
     )`);
     parametres.q = `%${filtres.q}%`;
+
+    // Un code-barres se cherche a l'identique : c'est le geste naturel quand on
+    // a le boitier en main et qu'on veut savoir si on le possede deja.
+    parametres.exact = filtres.q.trim();
   }
 
   if (filtres.type) {
