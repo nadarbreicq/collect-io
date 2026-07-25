@@ -55,8 +55,9 @@ export function lire(id) {
 
   personne.items = db
     .prepare(
-      `SELECT i.id, i.titre, i.type, i.annee_oeuvre, ip.role, ip.personnage,
-              (i.jaquette IS NOT NULL) AS a_jaquette
+      `SELECT i.id, i.titre, i.type, i.annee_oeuvre, i.updated_at, ip.role, ip.personnage,
+              (i.jaquette IS NOT NULL) AS a_jaquette,
+              length(i.jaquette) AS jaquette_octets
          FROM item_personnes ip
          JOIN items i ON i.id = ip.item_id
         WHERE ip.personne_id = ?

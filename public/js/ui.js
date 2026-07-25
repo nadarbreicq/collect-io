@@ -174,11 +174,24 @@ export function dateLisible(iso) {
     : date.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/**
+ * Adresse de la jaquette d'un item, accompagnee d'un marqueur de version.
+ *
+ * Le marqueur n'est pas une precaution decorative : **SQLite reutilise les
+ * identifiants** liberes par une suppression. Sans lui, un nouvel item heritant
+ * de l'identifiant d'un item efface se verrait attribuer l'image du precedent,
+ * encore en cache dans le navigateur.
+ */
+export function adresseJaquette(item) {
+  const version = [item.updated_at, item.jaquette_octets].filter(Boolean).join("-");
+  return `/api/items/${item.id}/jaquette${version ? `?v=${encodeURIComponent(version)}` : ""}`;
+}
+
 /** Vignette d'un item, ou espace de remplacement quand la jaquette manque. */
 export function jaquetteDe(item, classe = "vignette-image") {
   return element("div", { class: classe }, [
     item.a_jaquette
-      ? element("img", { src: `/api/items/${item.id}/jaquette`, alt: "", loading: "lazy" })
+      ? element("img", { src: adresseJaquette(item), alt: "", loading: "lazy" })
       : element("div", { class: "vignette-absente", texte: item.titre ?? "Sans jaquette" }),
     item.prete_a
       ? element("span", { class: "pastille prete", texte: "Prete" })

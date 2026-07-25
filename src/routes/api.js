@@ -8,6 +8,7 @@
 // ces routes. C'est ce qui garde les cles d'API cote serveur.
 
 import { Router } from "express";
+import { createHash } from "node:crypto";
 
 import * as items from "../models/items.js";
 import * as personnes from "../models/personnes.js";
@@ -79,13 +80,31 @@ api.get("/items/:id", (requete, reponse) => {
  * Servie par sa propre route plutot qu'incluse dans le JSON : cela evite de
  * transporter des centaines de milliers d'octets d'images pour afficher une
  * liste, et laisse le navigateur les mettre en cache.
+ *
+ * La mise en cache demande cependant de la prudence : **SQLite reutilise les
+ * identifiants** liberes par une suppression. Un nouvel item peut donc recevoir
+ * l'identifiant d'un item efface, et une adresse mise en cache pour 24 heures
+ * ferait alors afficher l'ancienne image a la place de la nouvelle.
+ *
+ * D'ou une empreinte du contenu et une revalidation systematique, plutot qu'une
+ * duree de vie fixe. Le navigateur demande "a-t-elle change ?" et recoit un 304
+ * de quelques octets si ce n'est pas le cas, ce qui conserve l'essentiel du
+ * benefice du cache sans le risque.
  */
 api.get("/items/:id/jaquette", (requete, reponse) => {
   const image = items.jaquette(Number(requete.params.id));
   if (!image) return reponse.status(404).end();
 
+  const empreinte = `"${createHash("sha1").update(image.donnees).digest("base64url")}"`;
+
+  reponse.setHeader("ETag", empreinte);
+  reponse.setHeader("Cache-Control", "private, no-cache");
+
+  if (requete.headers["if-none-match"] === empreinte) {
+    return reponse.status(304).end();
+  }
+
   reponse.setHeader("Content-Type", image.mime || "image/jpeg");
-  reponse.setHeader("Cache-Control", "private, max-age=86400");
   reponse.end(image.donnees);
 });
 

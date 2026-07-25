@@ -82,8 +82,9 @@ export function lire(id) {
 
   detail.items = db
     .prepare(
-      `SELECT id, titre, tome, type, annee_oeuvre, vu,
-              (jaquette IS NOT NULL) AS a_jaquette
+      `SELECT id, titre, tome, type, annee_oeuvre, vu, updated_at,
+              (jaquette IS NOT NULL) AS a_jaquette,
+              length(jaquette) AS jaquette_octets
          FROM items WHERE serie_id = ?
         ORDER BY tome IS NULL, tome, titre COLLATE NOCASE`,
     )

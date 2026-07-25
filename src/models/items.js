@@ -41,12 +41,18 @@ function depuisBase(ligne) {
 // de milliers d'octets d'images pour afficher un tableau serait absurde. Elle
 // se recupere par sa propre route, ce qui laisse aussi le navigateur la mettre
 // en cache.
+// `jaquette_octets` accompagne `updated_at` pour former une empreinte de
+// l'image cote client. C'est necessaire parce que SQLite reutilise les
+// identifiants liberes : sans marqueur dans l'adresse, le navigateur
+// resservirait l'image mise en cache pour l'item precedent portant le meme
+// identifiant.
 const COLONNES = `
   id, type, titre, titre_original, annee_oeuvre, annee_edition, ean, isbn,
   serie_id, tome, est_coffret, contenu, doublon, editeur, resume, duree_min,
   nb_pages, genres, vu, vu_le, emplacement, prete_a, notes, source, tmdb_id,
   created_at, updated_at,
-  (jaquette IS NOT NULL) AS a_jaquette
+  (jaquette IS NOT NULL) AS a_jaquette,
+  length(jaquette) AS jaquette_octets
 `;
 
 function chargerSupports(itemId) {
@@ -245,16 +251,21 @@ export const modifier = db.transaction((id, champs) => {
   if (champs.supports) ecrireSupports(id, champs.supports);
   if (champs.intervenants) ecrireIntervenants(id, champs.intervenants);
 
+  // `updated_at` est repousse a chaque changement d'image, meme si aucun autre
+  // champ n'a bouge : c'est lui qui invalide l'adresse mise en cache par le
+  // navigateur.
   if (champs.jaquette) {
-    db.prepare("UPDATE items SET jaquette = ?, jaquette_mime = ? WHERE id = ?").run(
-      champs.jaquette.donnees,
-      champs.jaquette.mime,
-      id,
-    );
+    db.prepare(
+      `UPDATE items SET jaquette = ?, jaquette_mime = ?, updated_at = datetime('now')
+        WHERE id = ?`,
+    ).run(champs.jaquette.donnees, champs.jaquette.mime, id);
   } else if (champs.jaquette_retiree) {
     // Retirer une jaquette est une action explicite, a distinguer du cas ou
     // l'image n'a simplement pas ete touchee par la modification.
-    db.prepare("UPDATE items SET jaquette = NULL, jaquette_mime = NULL WHERE id = ?").run(id);
+    db.prepare(
+      `UPDATE items SET jaquette = NULL, jaquette_mime = NULL, updated_at = datetime('now')
+        WHERE id = ?`,
+    ).run(id);
   }
   return lire(id);
 });

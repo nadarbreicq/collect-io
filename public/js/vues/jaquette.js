@@ -10,7 +10,7 @@
 // que celle decrite dans le glossaire, et elle est ici contournee proprement,
 // avec l'accord explicite de l'utilisateur qui designe le fichier.
 
-import { element, notifier, octetsLisibles } from "../ui.js";
+import { adresseJaquette, element, notifier, octetsLisibles } from "../ui.js";
 import { ouvrirPhoto } from "./photo.js";
 
 const TAILLE_MAX = 3 * 1024 * 1024;
@@ -27,7 +27,7 @@ export function editeurJaquette(item = {}) {
   // Etat local. `retiree` se distingue de "pas touchee" : retirer une jaquette
   // existante est une action, ne rien faire n'en est pas une.
   const etat = {
-    apercu: item.a_jaquette ? `/api/items/${item.id}/jaquette` : (item.jaquette_url ?? null),
+    apercu: item.a_jaquette ? adresseJaquette(item) : (item.jaquette_url ?? null),
     url: item.jaquette_url ?? null,
     base64: null,
     mime: null,
