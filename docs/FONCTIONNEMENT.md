@@ -1,0 +1,349 @@
+# FONCTIONNEMENT.md - CollectIO
+
+Recapitulatif du fonctionnement prevu de l'application. Ce fichier decrit COMMENT l'appli
+marche (le parcours des donnees, les sources, le modele de donnees). CONTEXT.md decrit
+POURQUOI ces choix ont ete faits. GLOSSAIRE.md explique les termes techniques.
+
+Statut : document de conception. Rien n'est encore implemente.
+
+## Vue d'ensemble
+
+CollectIO est un catalogue personnel d'objets physiques : boitiers DVD / Blu-ray / 4K / VHS
+(films, series, documentaires, spectacles, concerts), albums de BD, tomes de manga,
+artbooks. Le principe directeur est simple :
+
+> Un objet physique = une ligne dans la base.
+
+Deux Blu-ray du meme film (une edition simple et une edition collector) sont deux lignes.
+Trente tomes d'un manga sont trente lignes. Un coffret integrale est UNE ligne (c'est un
+seul objet physique), avec le nombre d'elements qu'il contient note dans la fiche.
+
+L'application est un serveur Node.js qui expose une API HTTP et sert une interface web.
+Elle tourne sur le reseau local uniquement.
+
+## Le parcours d'un item, du scan a la fiche
+
+C'est le coeur du fonctionnement. Il se decoupe en trois temps volontairement separes.
+
+### 1. Le scan (rapide, hors ligne)
+
+Le PC est equipe d'un lecteur de codes-barres USB. Ce type d'appareil se comporte comme un
+clavier : il "tape" le code EAN puis valide par un Entree. Il n'y a donc aucune API
+navigateur, aucune permission camera, aucune dependance a un modele de navigateur.
+
+Dans l'interface, un champ de saisie garde le focus en permanence :
+
+    bip -> le code s'ecrit dans le champ -> Entree -> la ligne rejoint la file -> le champ se vide
+
+On enchaine ainsi des dizaines de boitiers sans jamais toucher la souris ni attendre le
+reseau. Les codes s'accumulent dans une file d'attente locale.
+
+Note technique : la piste "webcam sur PC" a ete abandonnee. L'API navigateur
+`BarcodeDetector` n'existe sur ordinateur que sous macOS et ChromeOS ; ni Chrome, ni Opera,
+ni Firefox ne la fournissent sous Linux. Elle reste utilisable plus tard cote telephone
+(Chrome Android la supporte bien).
+
+### 2. Le traitement par lot (en ligne)
+
+Une fois la file remplie, on lance le traitement. Pour chaque code, l'application interroge
+les sources de metadonnees dans l'ordre et constitue une fiche candidate.
+
+    EAN / ISBN
+       |
+       +--> BnF (catalogue general, API SRU)      -> titre fiable, annee, auteurs, editeur
+       |
+       +--> TMDB (si film ou serie)               -> jaquette, casting, resume, genres
+       |
+       +--> Google Books (si BD ou manga)         -> couverture, resume, nb de pages
+       |
+       v
+    fiche candidate
+
+### 3. La validation (manuelle, assumee)
+
+Aucune source ne resout 100 % des codes-barres : imports etrangers, editions anciennes,
+coffrets promotionnels passent au travers. L'application presente donc les fiches candidates
+et on valide, corrige ou complete a la main. Les codes non resolus basculent sur une
+recherche par titre.
+
+Cette etape est un choix, pas un pis-aller : elle est aussi le moment ou l'on renseigne ce
+qu'aucune API ne peut savoir (emplacement dans la maison, doublon assume, etat).
+
+## Les sources de metadonnees
+
+| Source | Role | Cle API | Couverture |
+|---|---|---|---|
+| BnF, catalogue general (API SRU) | Resoudre un EAN ou un ISBN en titre/annee/auteur | Aucune | Depot legal francais : tres bonne sur les editions commercialisees en France, nulle sur les imports |
+| TMDB | Enrichir films et series : jaquette, casting, resume, genres | Oui, gratuite | Internationale, excellente, mais ne connait PAS les codes-barres |
+| Google Books | Enrichir BD et mangas : couverture, resume, pagination | Recommandee (quota par IP sans cle) | Bonne via ISBN |
+
+Le point important : **TMDB n'a aucune recherche par code-barres**. Un EAN identifie une
+edition commerciale (un produit d'un editeur), pas une oeuvre. C'est la BnF qui fait le pont
+entre les deux, parce que le depot legal enregistre les videogrammes avec leur EAN.
+
+Exemples reels verifies :
+
+    EAN  3475001058171 -> BnF -> "Arctic", 2019, Warner home video France, real. Joe Penna
+    ISBN 9782505069898 -> BnF -> "Ryle & Louis. 01", 2018, Kana, Nana Natsunishi
+
+Piste de secours en cas de trou de couverture : l'API DVDFr (recherche par `gencode`, tres
+bonne sur les editions Blu-ray francaises, mais quota serre et endpoint actuellement en
+panne au moment de la redaction).
+
+## Modele de donnees (proposition)
+
+Un seul fichier SQLite, cinq tables. Les jaquettes sont stockees DANS la base, en BLOB :
+la base reste un fichier unique, donc la sauvegarde reste une seule operation et l'appli
+ne depend pas de la survie des URLs de TMDB.
+
+    items ---< item_supports        quel(s) support(s) porte l'objet
+      |
+      +------< item_personnes >--- personnes    qui a participe, et a quel titre
+      |
+      +------> series             regroupement et suivi des manques
+
+### Table `items`
+
+Une ligne = un objet physique.
+
+```sql
+CREATE TABLE items (
+  id              INTEGER PRIMARY KEY,
+
+  -- Nature de l'oeuvre
+  type            TEXT NOT NULL CHECK (type IN (
+                    'film','serie','documentaire','spectacle','concert',
+                    'bd','manga','artbook')),
+
+  -- Identification
+  titre           TEXT NOT NULL,
+  titre_original  TEXT,
+  annee_oeuvre    INTEGER,   -- annee du film / de l'album
+  annee_edition   INTEGER,   -- annee du boitier que je possede
+  ean             TEXT,      -- code-barres scanne
+  isbn            TEXT,
+
+  -- Regroupement en serie (BD, manga, sagas)
+  serie_id        INTEGER REFERENCES series(id),
+  tome            INTEGER,
+
+  -- Coffrets et objets composites
+  est_coffret     INTEGER NOT NULL DEFAULT 0,
+  contenu         TEXT,      -- liste libre de ce qu'il y a dedans
+
+  -- Doublons
+  doublon         TEXT CHECK (doublon IN ('confirme','erreur')),
+
+  -- Fiche descriptive
+  editeur         TEXT,
+  resume          TEXT,
+  duree_min       INTEGER,   -- video
+  nb_pages        INTEGER,   -- papier
+  genres          TEXT,      -- JSON : ["Drame","Survie"]
+
+  -- Jaquette
+  jaquette        BLOB,
+  jaquette_mime   TEXT,      -- 'image/jpeg' ou 'image/webp'
+
+  -- Suivi personnel
+  vu              INTEGER NOT NULL DEFAULT 0,   -- vu ou lu
+  vu_le           TEXT,      -- date, NULL si vu sans savoir quand
+  emplacement     TEXT,      -- ou l'objet se trouve physiquement
+  prete_a         TEXT,      -- a qui il est prete, NULL si present
+  notes           TEXT,
+
+  -- Tracabilite
+  source          TEXT,      -- 'bnf' | 'tmdb' | 'google_books' | 'manuel'
+  tmdb_id         INTEGER,
+  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+```
+
+### Table `item_supports`
+
+Un objet peut porter plusieurs supports : coffret mixte DVD + Blu-ray, livre avec un DVD
+encarte, integrale de 30 volumes papier.
+
+```sql
+CREATE TABLE item_supports (
+  item_id   INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  support   TEXT NOT NULL CHECK (support IN (
+              'dvd','bluray','bluray4k','vhs','cd','papier')),
+  quantite  INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (item_id, support)
+);
+```
+
+Exemples :
+
+    Un Blu-ray simple            -> (bluray, 1)
+    Un coffret 3 BR + 1 DVD      -> (bluray, 3) et (dvd, 1)
+    Un artbook avec un DVD       -> (papier, 1) et (dvd, 1)
+    Un tome de manga             -> (papier, 1)
+
+Le nombre d'elements d'un coffret n'a donc pas besoin d'etre saisi : c'est la somme des
+quantites.
+
+### Tables `personnes` et `item_personnes`
+
+Un seul mecanisme pour tous les intervenants, quel que soit le type d'objet.
+
+```sql
+CREATE TABLE personnes (
+  id       INTEGER PRIMARY KEY,
+  nom      TEXT NOT NULL UNIQUE,
+  tmdb_id  INTEGER
+);
+
+CREATE TABLE item_personnes (
+  item_id      INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  personne_id  INTEGER NOT NULL REFERENCES personnes(id),
+  role         TEXT NOT NULL CHECK (role IN (
+                 'realisateur','acteur','scenariste','dessinateur',
+                 'auteur','compositeur','interprete')),
+  personnage   TEXT,      -- le role joue, pour les acteurs
+  ordre        INTEGER,   -- ordre d'apparition au generique
+  PRIMARY KEY (item_id, personne_id, role)
+);
+```
+
+C'est ce qui permet de cliquer sur un nom et d'obtenir tout ce qu'on possede de cette
+personne, tous types confondus :
+
+```sql
+SELECT i.* FROM items i
+  JOIN item_personnes ip ON ip.item_id = i.id
+  JOIN personnes p       ON p.id = ip.personne_id
+ WHERE p.nom = 'Mads Mikkelsen';
+```
+
+### Table `series`
+
+Sert au regroupement a l'affichage et au suivi des manques.
+
+```sql
+CREATE TABLE series (
+  id              INTEGER PRIMARY KEY,
+  nom             TEXT NOT NULL,
+  type            TEXT,
+  nb_tomes_total  INTEGER,   -- NULL si inconnu ou serie en cours
+  terminee        INTEGER NOT NULL DEFAULT 0,
+  notes           TEXT
+);
+```
+
+### Index
+
+```sql
+CREATE INDEX idx_items_ean         ON items(ean);
+CREATE INDEX idx_items_titre       ON items(titre);
+CREATE INDEX idx_items_serie       ON items(serie_id);
+CREATE INDEX idx_ip_personne       ON item_personnes(personne_id);
+```
+
+### Pourquoi ces choix
+
+**Une seule table `items` plutot qu'une table par type.** L'objectif est de chercher dans
+toute la collection d'un coup. Des tables separees imposeraient des UNION pour chaque
+recherche et compliqueraient l'export CSV, pour le seul benefice d'eviter des colonnes
+vides, ce qui ne coute rien a cette echelle.
+
+**Le support dans une table liee, pas une colonne.** Les objets composites (coffret mixte,
+livre avec DVD) portent plusieurs supports a la fois. Une colonne unique obligerait a
+inventer des valeurs du genre `"bluray+dvd"`, impossibles a interroger proprement.
+Benefice collateral : le nombre d'elements d'un coffret devient une somme, plus une saisie.
+
+**Les intervenants dans une table liee, pas en JSON.** Choix assume au profit du clic sur
+un nom d'acteur pour voir tout ce qu'on possede de lui. Cela remplace du meme coup les
+colonnes `realisateur`, `casting`, `scenariste`, `dessinateur` par un seul mecanisme
+valable pour un film comme pour une BD ou un concert. Contrepartie : deux tables de plus,
+et l'ajout d'un item ecrit dans plusieurs tables.
+
+**Les genres restent en JSON.** Contrairement aux personnes, on ne cherche pas a naviguer
+depuis un genre vers sa fiche : une liste de mots suffit. Pas de table pour ca.
+
+**Deux annees.** Un Blu-ray de Blade Runner edite en 2017 concerne un film de 1982. Une
+seule colonne perdrait l'information la plus utile a la recherche.
+
+**`vu` et `vu_le` separes.** Une date seule ne permettrait pas d'exprimer "je l'ai vu mais
+je ne sais plus quand", qui sera le cas courant sur le fond de collection. Un historique
+complet des visionnages (plusieurs dates par item) demanderait une table de plus : pas
+retenu pour l'instant.
+
+**Les jaquettes en BLOB.** Voir plus haut : un seul fichier a sauvegarder, autonomie vis a
+vis de TMDB. A quelques centaines d'items la base pese quelques dizaines de Mo, ce qui est
+sans consequence. Si elle devenait genante, basculer vers un dossier d'images a cote est un
+changement localise.
+
+**Attention, piege SQLite** : les cles etrangeres sont desactivees par defaut. Il faut
+executer `PRAGMA foreign_keys = ON;` a chaque ouverture de la base, sinon les `REFERENCES`
+et les `ON DELETE CASCADE` ci-dessus ne sont que decoratifs.
+
+## Recherche et regroupements
+
+A quelques centaines de lignes, une recherche SQL simple (`LIKE` sur les colonnes texte)
+repond instantanement. Pas besoin de moteur de recherche plein texte (FTS5) pour l'instant.
+
+Regroupements prevus a l'affichage :
+- par serie (les 30 tomes d'un manga presentes comme une seule entree depliable)
+- par type, par support, par annee, par emplacement
+
+## Le suivi des doublons
+
+Au moment d'ajouter un item dont l'EAN existe deja, l'application ne bloque pas : elle
+signale la collision et demande de trancher.
+
+- **Doublon confirme** : c'est un vrai second exemplaire, il faut deux lignes.
+- **Erreur de saisie** : le meme boitier a ete scanne deux fois, la ligne est a supprimer.
+
+Le champ `doublon` garde cette decision, ce qui evite que la meme alerte se represente a
+chaque reprise du catalogue.
+
+## Le suivi des manques
+
+Deux mecanismes complementaires :
+
+1. **Les trous** : si les tomes 1, 2, 3 et 5 sont presents, le 4 manque. Deduit
+   automatiquement, sans rien saisir.
+2. **La fin de serie** : si `series.nb_tomes_total` vaut 30 et que le dernier tome possede
+   est le 24, les tomes 25 a 30 manquent. Necessite de renseigner le total une fois.
+
+## Sauvegarde
+
+La base est ce qu'il ne faut pas perdre : le code est deja sauvegarde par Git, la base ne
+l'est par rien.
+
+- Copie a chaud via `db.backup()` de `better-sqlite3` (pas un `cp`, qui donnerait une copie
+  incoherente si l'appli ecrit au meme moment ; pas non plus le binaire `sqlite3`, qui
+  serait une dependance de plus a installer dans l'image Docker).
+- Fichiers dates, jamais ecrases. Conservation ~30 jours, puis nettoyage automatique.
+- Envoi vers Google Drive via rclone.
+- Deux declencheurs, une seule fonction sous-jacente :
+  - automatique, planifie (`node-cron`)
+  - manuel, via un bouton de l'interface appelant `POST /api/backup`
+
+## Acces reseau
+
+- **Aujourd'hui** : reseau local uniquement, pas d'authentification, pas d'exposition sur
+  Internet.
+- **Plus tard** : consultation depuis le telephone en lecture seule, a la maison. Comme
+  l'appli est concue API-first, ce sera une interface supplementaire branchee sur la meme
+  API, sans refonte.
+- **Non prevu** : acces depuis l'exterieur. Le jour ou ce besoin apparait (verifier en
+  magasin si un titre est deja possede), il imposera authentification et HTTPS.
+
+## Environnement d'execution
+
+| | Developpement | Production |
+|---|---|---|
+| Ou | PC Linux, en local | Serveur Ubuntu |
+| Node | 22 LTS via nvm | image `node:22-slim` |
+| Lancement | `npm start` | conteneur Docker via Portainer |
+| Base | fichier local, hors du depot | volume Docker monte sur `/data` |
+
+Le developpement se fait d'abord en local sans Docker. La conteneurisation vient une fois
+l'application stable, pour ne pas melanger deux apprentissages (bug de code contre erreur
+de configuration Docker).
+
+Regle absolue : le fichier SQLite ne se trouve JAMAIS dans le depot Git.
