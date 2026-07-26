@@ -1,10 +1,11 @@
 # FONCTIONNEMENT.md - CollectIO
 
-Recapitulatif du fonctionnement prevu de l'application. Ce fichier decrit COMMENT l'appli
-marche (le parcours des donnees, les sources, le modele de donnees). CONTEXT.md decrit
-POURQUOI ces choix ont ete faits. GLOSSAIRE.md explique les termes techniques.
+Recapitulatif du fonctionnement de l'application : le parcours des donnees, les sources
+de metadonnees, le modele de donnees et les ecrans. C'est le document de reference pour
+comprendre le projet ou le reprendre.
 
-Statut : document de conception. Rien n'est encore implemente.
+Chaque choix de conception est accompagne de son motif, dans une section "Pourquoi ces
+choix" ou en commentaire du code concerne.
 
 ## Vue d'ensemble
 
@@ -195,7 +196,7 @@ CREATE TABLE items (
   titre           TEXT NOT NULL,
   titre_original  TEXT,
   annee_oeuvre    INTEGER,   -- annee du film / de l'album
-  annee_edition   INTEGER,   -- annee du boitier que je possede
+  annee_edition   INTEGER,   -- annee du boitier possede
   ean             TEXT,      -- code-barres scanne
   isbn            TEXT,
 
@@ -342,8 +343,8 @@ depuis un genre vers sa fiche : une liste de mots suffit. Pas de table pour ca.
 **Deux annees.** Un Blu-ray de Blade Runner edite en 2017 concerne un film de 1982. Une
 seule colonne perdrait l'information la plus utile a la recherche.
 
-**`vu` et `vu_le` separes.** Une date seule ne permettrait pas d'exprimer "je l'ai vu mais
-je ne sais plus quand", qui sera le cas courant sur le fond de collection. Un historique
+**`vu` et `vu_le` separes.** Une date seule ne permettrait pas d'exprimer "vu, mais sans
+souvenir de la date", qui est le cas courant sur un fond de collection. Un historique
 complet des visionnages (plusieurs dates par item) demanderait une table de plus : pas
 retenu pour l'instant.
 
@@ -474,12 +475,14 @@ simplement son creneau si l'application etait arretee a ce moment-la.
 ## Acces reseau
 
 - **Aujourd'hui** : reseau local uniquement, pas d'authentification, pas d'exposition sur
-  Internet.
-- **Plus tard** : consultation depuis le telephone en lecture seule, a la maison. Comme
-  l'appli est concue API-first, ce sera une interface supplementaire branchee sur la meme
-  API, sans refonte.
-- **Non prevu** : acces depuis l'exterieur. Le jour ou ce besoin apparait (verifier en
-  magasin si un titre est deja possede), il imposera authentification et HTTPS.
+  Internet. Le serveur ecoute sur `0.0.0.0`, donc l'application est joignable depuis les
+  autres machines du reseau des son demarrage.
+- **Plus tard** : consultation depuis un telephone en lecture seule. L'application etant
+  concue API-first, ce sera une interface supplementaire branchee sur la meme API, sans
+  refonte.
+- **Non prevu** : acces depuis l'exterieur. Le jour ou ce besoin apparait, il imposera une
+  authentification et HTTPS, tous deux absents a ce stade. Ne pas exposer le port sur
+  Internet en l'etat : l'API accepte les suppressions sans aucun controle.
 
 ## Environnement d'execution
 

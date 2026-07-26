@@ -1,0 +1,60 @@
+#!/bin/sh
+#
+# Refuse tout commit contenant un fichier sensible.
+#
+# Pourquoi ce hook alors que .gitignore existe deja : le .gitignore n'agit que
+# sur les fichiers NON ENCORE SUIVIS, et se contourne d'un `git add -f`. Il ne
+# protege donc pas des deux cas qui comptent vraiment, l'ajout force et le
+# fichier deja suivi par erreur. Ce hook, lui, inspecte ce qui est reellement
+# sur le point d'etre commite.
+#
+# Il est place dans .githooks/ et non dans .git/hooks/ pour etre suivi par Git :
+# le dossier .git/ n'est jamais clone. Activation, une fois par machine :
+#
+#     git config core.hooksPath .githooks
+#
+# Pour passer outre en connaissance de cause : git commit --no-verify
+
+set -eu
+
+# Motifs interdits, evalues sur le chemin de chaque fichier indexe.
+MOTIFS='(^|/)\.env$|(^|/)\.env\.[^/]*$|\.db$|\.db-wal$|\.db-shm$|\.sqlite3?$|(^|/)rclone\.conf$|^private/|\.pem$|\.key$|(^|/)credentials.*\.json$|(^|/)token.*\.json$'
+
+# --cached : ce qui est indexe. --diff-filter=d : on ignore les suppressions,
+# retirer un fichier sensible du depot doit rester possible.
+INDEXES=$(git diff --cached --name-only --diff-filter=d)
+
+# .env.example est le modele sans valeur, volontairement publie.
+INTERDITS=$(printf '%s\n' "$INDEXES" | grep -E "$MOTIFS" | grep -v '^\.env\.example$' || true)
+
+if [ -n "$INTERDITS" ]; then
+  echo "COMMIT REFUSE : fichier sensible dans l'index." >&2
+  echo >&2
+  printf '%s\n' "$INTERDITS" | sed 's/^/  /' >&2
+  echo >&2
+  echo "Ces fichiers ne doivent jamais entrer dans le depot : cles d'API, base de" >&2
+  echo "donnees, jetons OAuth ou notes personnelles. Voir docs/SECURITE.md." >&2
+  echo >&2
+  echo "Pour les retirer de l'index sans perdre leur contenu :" >&2
+  printf '%s\n' "$INTERDITS" | sed 's/^/  git restore --staged /' >&2
+  exit 1
+fi
+
+# Second filet : une valeur ressemblant a une cle d'API dans le contenu ajoute.
+# Volontairement etroit, un motif trop large rendrait le hook insupportable.
+SUSPECT=$(git diff --cached -U0 \
+  | grep -E '^\+' \
+  | grep -vE '^\+\+\+' \
+  | grep -inE '(api[_-]?key|secret|passwd|password|token)["'"'"']?\s*[:=]\s*["'"'"']?[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY' \
+  || true)
+
+if [ -n "$SUSPECT" ]; then
+  echo "COMMIT REFUSE : une valeur ressemblant a un secret a ete ajoutee." >&2
+  echo >&2
+  printf '%s\n' "$SUSPECT" | head -5 | sed 's/^/  /' >&2
+  echo >&2
+  echo "Si c'est un faux positif : git commit --no-verify" >&2
+  exit 1
+fi
+
+exit 0

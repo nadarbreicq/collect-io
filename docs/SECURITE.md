@@ -23,6 +23,29 @@ Tout cela est couvert par `.gitignore`. Ce fichier est une protection, pas une g
 il n'agit que sur les fichiers non encore suivis. Un fichier deja commite continue d'etre
 suivi meme si on l'ajoute au `.gitignore` ensuite.
 
+## Les trois filets, du plus faible au plus fort
+
+Aucun ne suffit seul, chacun rattrape ce que le precedent laisse passer.
+
+**1. `.gitignore`.** Ecarte les fichiers sensibles de la liste des candidats. Ne protege
+ni d'un `git add -f`, ni d'un fichier deja suivi.
+
+**2. Le hook `pre-commit`**, dans `.githooks/`. Inspecte ce qui est reellement dans
+l'index et refuse le commit s'il y trouve `.env`, une base SQLite, `rclone.conf`,
+`private/` ou une valeur ressemblant a une cle. Il est suivi par Git, donc present apres
+un clone, mais demande une activation par machine car Git ne lit `.git/hooks/` que par
+defaut :
+
+    git config core.hooksPath .githooks
+
+Il se contourne volontairement avec `git commit --no-verify` : un garde-fou qu'on ne peut
+pas lever finit par etre desactive en entier.
+
+**3. La protection anti-poussee de GitHub.** Gratuite sur les depots publics, a activer
+dans *Settings > Code security > Secret scanning > Push protection*. Elle rejette une
+poussee contenant une cle reconnue, y compris celles des services utilises ici. C'est le
+seul filet qui agisse encore quand les deux premiers ont ete contournes.
+
 ## Comment les secrets sont geres
 
 Les cles d'API vivent dans un fichier `.env` a la racine, jamais commite. Le depot
@@ -61,8 +84,10 @@ partage : ce qu'elle contient est aussi durable qu'un commit.
    Attention : cela ne change que les commits **futurs**. Les commits deja pousses
    gardent l'ancienne adresse, sauf reecriture complete de l'historique.
 
-4. Relire `docs/CONTEXT.md` : c'est le fichier le plus susceptible d'accumuler des
-   details personnels au fil des discussions.
+4. Relire la documentation avec un oeil neuf. Les fichiers Markdown sont les plus
+   susceptibles d'accumuler des details personnels au fil des discussions : tout ce qui
+   releve du contexte de l'auteur, de son infrastructure ou de son niveau d'explication
+   attendu appartient a `private/`, jamais a `docs/`.
 
 ## Si un secret a ete commite par erreur
 

@@ -74,10 +74,9 @@ La base de donnees vit a cote du depot, jamais dedans :
 
 | Fichier | Contenu |
 |---|---|
-| [docs/CONTEXT.md](docs/CONTEXT.md) | Les decisions prises et leurs raisons |
-| [docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md) | Le fonctionnement detaille et le schema de la base |
-| [docs/GLOSSAIRE.md](docs/GLOSSAIRE.md) | Les concepts techniques expliques |
+| [docs/FONCTIONNEMENT.md](docs/FONCTIONNEMENT.md) | Le fonctionnement detaille, le schema de la base, l'API et les ecrans |
 | [docs/SECURITE.md](docs/SECURITE.md) | Ce qui ne doit jamais entrer dans le depot |
+| [CLAUDE.md](CLAUDE.md) | Les conventions du projet : commits, redaction, regles absolues |
 
 ## Architecture
 
@@ -102,12 +101,35 @@ donnees se cree toute seule dans `../data/catalogue.db`.
 Les cles d'API (TMDB, Google Books) sont a renseigner dans `.env` avant de
 pouvoir recuperer des metadonnees. La BnF n'en demande aucune.
 
+Activez ensuite le garde-fou anti-fuite, une fois par machine :
+
+    git config core.hooksPath .githooks
+
+Il installe un hook `pre-commit` qui refuse tout commit contenant `.env`, une
+base SQLite, `rclone.conf` ou le dossier `private/`. Le `.gitignore` seul ne
+suffit pas : il n'agit que sur les fichiers non encore suivis et se contourne
+d'un `git add -f`.
+
+### Decouvrir l'application sans rien saisir
+
+Une base d'exemple entierement fictive permet de voir a quoi ressemble une
+collection remplie, sans toucher a la vraie base :
+
+    npm run exemple
+    DB_PATH=../data/catalogue-exemple.db npm start
+
+Elle contient une trentaine d'objets couvrant les onze types, des collections
+completes et d'autres avec des tomes manquants, un vrai doublon, un objet prete,
+un coffret mixte et une VHS. Les jaquettes sont generees, les titres et les
+personnes sont inventes : rien ne correspond a une oeuvre existante.
+
 ### Commandes
 
 | Commande | Effet |
 |---|---|
 | `npm start` | Demarre le serveur |
 | `npm run dev` | Demarre le serveur et le relance a chaque modification |
+| `npm run exemple` | Genere une base d'exemple peuplee, dans `../data/catalogue-exemple.db` |
 
 ### Verifier que tout fonctionne
 
@@ -154,4 +176,9 @@ planification automatique.
 
 ## Licence
 
-Usage personnel.
+MIT, voir [LICENSE](LICENSE). Le code est reutilisable librement, y compris
+commercialement, a condition de conserver la mention de copyright.
+
+Cela ne couvre que le code. Les metadonnees et les jaquettes recuperees a l'execution
+appartiennent a leurs sources respectives (BnF, TMDB, Google Books, Open Library) et
+restent soumises a leurs conditions d'utilisation.

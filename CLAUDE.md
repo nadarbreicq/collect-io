@@ -7,11 +7,14 @@ session : ce qui est ici n'a pas a etre reexplique.
 
 | Fichier | Contenu |
 |---|---|
-| `docs/CONTEXT.md` | POURQUOI : decisions prises, contraintes, historique du projet |
 | `docs/FONCTIONNEMENT.md` | COMMENT : parcours des donnees, sources, schema de la base |
-| `docs/GLOSSAIRE.md` | Concepts techniques deja expliques, et niveau d'explication attendu |
 | `docs/SECURITE.md` | Ce qui ne doit jamais entrer dans le depot |
-| `private/PROFIL.md` | Profil de l'auteur et infrastructure. Non suivi par Git |
+| `private/` | Contexte, glossaire et profil de l'auteur. Non suivi par Git |
+
+Le dossier `private/` n'existe que sur la machine de l'auteur : le depot etant
+publiable, tout ce qui releve de ses choix personnels, de son niveau d'explication
+attendu ou de son infrastructure y a ete deplace. Lire son contenu en debut de
+session s'il est present, ne rien supposer s'il est absent.
 
 ## Commits
 
@@ -90,13 +93,16 @@ La portee est facultative : l'omettre quand la modification est transverse.
 - Les fichiers de `docs/` sont rediges sans accents. Conserver cette forme pour rester
   homogene avec l'existant.
 - Expliquer le pourquoi avant le comment, avec des exemples concrets et des analogies
-  vers ce que l'auteur maitrise deja. Son profil et les domaines a mobiliser pour ces
-  analogies sont dans `private/PROFIL.md` : le lire en debut de session.
+  vers ce que l'auteur maitrise deja. Les domaines a mobiliser pour ces analogies sont
+  decrits dans `private/`, quand ce dossier est present.
 
 ## Structure du depot
 
     .claude/    commandes personnalisees (slash commands)
-    docs/       documentation du projet, publiable telle quelle
+    .githooks/  garde-fous Git, actives par core.hooksPath
+    deploy/     unite systemd pour un demarrage automatique
+    docs/       documentation technique, publiable telle quelle
+    scripts/    outils hors application (preparation du .env, base d'exemple)
     src/        code du backend Node.js
     public/     frontend servi par Express
     private/    notes personnelles, exclu par .gitignore, jamais pousse
