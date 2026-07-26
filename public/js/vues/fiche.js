@@ -447,6 +447,39 @@ function formulaire(
       notifier("Le titre est obligatoire.", "erreur");
       return;
     }
+
+    // Le controle des doublons se fait ICI, au moment d'enregistrer, et non
+    // seulement au moment du scan.
+    //
+    // Un code-barres peut arriver par bien d'autres chemins que le scan : saisi
+    // au clavier, rempli par une recherche par titre, ou recopie d'un boitier.
+    // Ne verifier qu'au scan laissait passer le meme tome deux fois des lors
+    // qu'on passait par la fiche complete.
+    if (estNouveau) {
+      const code = fiche.ean || fiche.isbn;
+      if (code) {
+        try {
+          const { items: memes } = await api.doublons(code);
+          if (memes.length > 0) {
+            const liste = memes
+              .map((autre) => `  - ${autre.titre}${autre.annee_oeuvre ? ` (${autre.annee_oeuvre})` : ""}`)
+              .join("\n");
+            const suite = confirm(
+              `Ce code-barres est deja dans la bibliotheque :\n\n${liste}\n\n` +
+                "Ajouter quand meme, comme second exemplaire ?",
+            );
+            if (!suite) {
+              notifier("Ajout annule : l'article est deja en bibliotheque.", "");
+              return;
+            }
+            fiche.doublon = "confirme";
+          }
+        } catch {
+          // Un controle impossible ne doit pas empecher d'enregistrer.
+        }
+      }
+    }
+
     try {
       const resultat = estNouveau
         ? await api.creerItem({ ...fiche, intervenants: intervenants.valeurs() })
@@ -563,12 +596,23 @@ function consultation(item, options) {
         element("dl", {}, [
           info("Annee", item.annee_oeuvre),
           info("Edition", item.annee_edition !== item.annee_oeuvre ? item.annee_edition : null),
-          info(
-            "Serie",
-            item.serie
-              ? `${item.serie.nom}${item.tome ? `, ${libelleTome(item.type).toLowerCase()} ${item.tome}` : ""}`
-              : null,
-          ),
+          // La collection est cliquable : depuis un tome, on veut voir la
+          // serie entiere et ce qu'il y manque.
+          item.serie
+            ? [
+                element("dt", { texte: "Collection" }),
+                element("dd", {}, [
+                  element("a", {
+                    href: `#/serie/${item.serie.id}`,
+                    texte: item.serie.nom,
+                    onclick: fermerFenetre,
+                  }),
+                  item.tome
+                    ? ` - ${libelleTome(item.type).toLowerCase()} ${item.tome}`
+                    : "",
+                ]),
+              ]
+            : [],
           info("Editeur", item.editeur),
           info("Duree", item.duree_min ? `${item.duree_min} min` : null),
           info("Pages", item.nb_pages),
