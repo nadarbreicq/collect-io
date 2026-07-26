@@ -1,0 +1,67 @@
+# Service systemd de CollectIO, en mode utilisateur.
+#
+# Fait demarrer l'application avec la machine, la relance si elle tombe, et
+# range ses journaux dans journald.
+#
+# Pourquoi un service UTILISATEUR (~/.config/systemd/user/) et non un service
+# systeme (/etc/systemd/system/) :
+#
+#   - L'application tourne sous un compte ordinaire, sa base vit dans le
+#     dossier personnel. Un service systeme tournerait en root par defaut et
+#     demanderait de gerer les droits sur les fichiers a la main.
+#   - Il se pilote sans sudo : `systemctl --user restart collectio`.
+#
+# Contrepartie : par defaut, un service utilisateur ne demarre qu'a l'ouverture
+# de session et s'arrete a sa fermeture. Pour qu'il demarre avec la machine, il
+# faut autoriser la persistance une fois pour toutes :
+#
+#     sudo loginctl enable-linger $USER
+#
+# Installation complete : voir docs/FONCTIONNEMENT.md, section "Demarrage
+# automatique".
+
+[Unit]
+Description=CollectIO - catalogue de collection physique
+
+# Le port etant unique, deux instances ne peuvent pas coexister. Si le service
+# echoue en boucle, systemd finit par abandonner plutot que de s'acharner.
+# Ces deux cles appartiennent bien a [Unit] et non a [Service], ou systemd les
+# ignore en le signalant dans le journal.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+
+# %h est remplace par systemd par le dossier personnel de l'utilisateur. Cela
+# evite d'ecrire un chemin absolu contenant un nom de compte dans un fichier
+# suivi par Git (voir docs/SECURITE.md).
+WorkingDirectory=%h/Documents/GitHub/collect-io/collect-io-app
+
+# Chemin absolu vers le binaire, et non `node` ou `npm start` :
+#
+#   - systemd ne lit ni .bashrc ni .profile, donc nvm n'a jamais ete charge et
+#     `node` seul serait introuvable, ou pointerait sur le Node 18 du systeme.
+#   - npm ajoute un processus intermediaire qui transmet mal les signaux
+#     d'arret, ce qui fait attendre le delai de grace a chaque redemarrage.
+#     C'est le meme raisonnement que dans le Dockerfile.
+#
+# A mettre a jour si la version de Node change (nvm installe chaque version
+# dans son propre dossier).
+ExecStart=%h/.nvm/versions/node/v22.23.1/bin/node --env-file-if-exists=.env src/server.js
+
+# Relance en cas de plantage, mais pas apres un arret demande : `systemctl
+# --user stop collectio` doit rester un arret.
+Restart=on-failure
+RestartSec=5
+
+# L'application n'a aucune raison d'acquerir des droits supplementaires.
+NoNewPrivileges=true
+
+# Les journaux partent dans journald : `journalctl --user -u collectio -f`.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=collectio
+
+[Install]
+WantedBy=default.target

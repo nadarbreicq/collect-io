@@ -487,7 +487,7 @@ simplement son creneau si l'application etait arretee a ce moment-la.
 |---|---|---|
 | Ou | PC Linux, en local | Serveur Ubuntu |
 | Node | 22 LTS via nvm | image `node:22-slim` |
-| Lancement | `npm start` | conteneur Docker via Portainer |
+| Lancement | service systemd utilisateur, ou `npm start` a la main | conteneur Docker |
 | Base | `../data/catalogue.db`, hors du depot | volume Docker monte sur `/data` |
 | Chemin | defini par `DB_PATH`, jamais en dur | defini par `DB_PATH` dans le compose |
 
@@ -496,6 +496,57 @@ l'application stable, pour ne pas melanger deux apprentissages (bug de code cont
 de configuration Docker).
 
 Regle absolue : le fichier SQLite ne se trouve JAMAIS dans le depot Git.
+
+## Demarrage automatique
+
+Tant que l'application vit sur le PC fixe, elle est lancee par un service systemd
+**utilisateur**, decrit dans `deploy/collectio.service`. Elle demarre donc avec la
+machine, se relance seule si elle tombe, et n'a plus besoin d'un terminal ouvert.
+
+Le service tourne sous le compte de l'utilisateur, pas en root : la base vit dans le
+dossier personnel, et un service systeme obligerait a gerer les droits sur les fichiers
+a la main pour aucun benefice.
+
+### Installation
+
+    cp deploy/collectio.service ~/.config/systemd/user/
+    systemctl --user daemon-reload
+    systemctl --user enable --now collectio
+
+Puis, une seule fois, pour que le service demarre avec la machine et non a l'ouverture
+de session :
+
+    sudo loginctl enable-linger $USER
+
+Sans cette derniere commande, systemd arrete tous les services d'un utilisateur des qu'il
+ferme sa session, et ne les demarre qu'a l'ouverture de la suivante. La persistance
+(*linger*) leve cette regle pour le compte concerne.
+
+### Commandes courantes
+
+| Besoin | Commande |
+|---|---|
+| Etat | `systemctl --user status collectio` |
+| Redemarrer apres une modification du code | `systemctl --user restart collectio` |
+| Arreter | `systemctl --user stop collectio` |
+| Journaux en direct | `journalctl --user -u collectio -f` |
+| Ne plus demarrer au boot | `systemctl --user disable collectio` |
+
+Aucune de ces commandes ne demande `sudo` : c'est l'interet du service utilisateur.
+
+### Points d'attention
+
+**Le chemin de Node est ecrit en dur.** systemd ne lit ni `.bashrc` ni `.profile`, donc
+nvm n'est jamais charge : `node` seul serait introuvable, ou pointerait sur le Node 18
+du systeme. L'unite designe donc le binaire par son chemin complet, qui contient le
+numero de version. Une mise a jour de Node via nvm demande de corriger cette ligne.
+
+**Le service et `npm run dev` ne peuvent pas coexister.** Ils veulent le meme port. Pour
+developper avec le rechargement automatique, arreter le service d'abord.
+
+**Les chemins de l'unite utilisent `%h`**, que systemd remplace par le dossier personnel.
+Cela evite d'inscrire un nom de compte dans un fichier suivi par Git (voir SECURITE.md),
+mais suppose que le depot est clone dans `~/Documents/GitHub/collect-io/`.
 
 ## Deploiement Docker
 
