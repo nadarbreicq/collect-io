@@ -17,10 +17,10 @@ import { ouvrirFiche, ouvrirNouveau } from "./fiche.js";
 
 const filtres = { q: "", type: "", support: "", vu: "", emplacement: "", tri: "titre" };
 
-// Affichage groupe par type, avec les sections repliees dont on se souvient
-// d'une visite a l'autre : sur une grosse collection, on travaille souvent sur
-// un seul type a la fois.
-let grouper = false;
+// Affichage groupe par type par defaut : passe la centaine d'objets, une grille
+// continue melangeant films, BD et mangas se parcourt mal. Les sections repliees
+// sont memorisees d'une visite a l'autre, on travaille souvent sur un seul type.
+let grouper = true;
 const replies = new Set();
 
 function vignette(item, rafraichir) {

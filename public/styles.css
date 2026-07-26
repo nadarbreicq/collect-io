@@ -132,10 +132,14 @@ a:hover {
 
 /* --- Structure ----------------------------------------------------------- */
 
+/* Large, parce que le contenu principal est fait de grilles de jaquettes et
+   non de texte a lire : brider a 1180 pixels laissait deux colonnes de vide sur
+   un ecran courant. Les formulaires, eux, restent dans la fenetre modale et
+   gardent leur largeur confortable. */
 .contenu {
-  max-width: 1180px;
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 4rem;
+  padding: 1.5rem 1.5rem 4rem;
 }
 
 h1 {
@@ -292,10 +296,14 @@ button.discret:hover {
 
 /* --- Grille de la collection --------------------------------------------- */
 
+/* Vignettes resserrees : sur une bibliotheque de plusieurs centaines d'objets,
+   ce qui compte est d'en voir beaucoup d'un coup d'oeil. 118 pixels de large
+   laissent une jaquette parfaitement lisible tout en doublant presque le nombre
+   d'articles visibles sans defiler. */
 .grille {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  gap: 1.1rem;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 0.8rem 0.7rem;
 }
 
 .vignette {
@@ -306,7 +314,12 @@ button.discret:hover {
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.3rem;
+  color: inherit;
+  text-decoration: none;
+}
+.vignette:hover {
+  text-decoration: none;
 }
 .vignette:hover .vignette-image {
   border-color: var(--accent);
@@ -337,21 +350,23 @@ button.discret:hover {
   align-items: center;
   justify-content: center;
   height: 100%;
-  padding: 0.75rem;
+  padding: 0.5rem;
   text-align: center;
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   color: var(--texte-doux);
-  line-height: 1.35;
+  line-height: 1.3;
+  overflow: hidden;
 }
 
 .vignette-titre {
   font-weight: 550;
-  font-size: 0.9rem;
-  line-height: 1.3;
+  font-size: 0.83rem;
+  line-height: 1.25;
 }
 .vignette-meta {
-  font-size: 0.78rem;
+  font-size: 0.73rem;
   color: var(--texte-doux);
+  line-height: 1.3;
 }
 
 .pastille {
