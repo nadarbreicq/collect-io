@@ -34,10 +34,15 @@ export function estConfigure() {
  */
 const INDISPONIBLE = new Set([429, 503]);
 
-async function appeler(requete, essaisRestants = 2) {
+async function appeler(requete, { essaisRestants = 2, francais = false } = {}) {
   const url = new URL(RACINE);
   url.searchParams.set("q", requete);
   url.searchParams.set("country", "FR");
+
+  // Restreint au francais uniquement sur les recherches par titre. Surtout pas
+  // sur un ISBN : celui-ci designe une edition precise, et la filtrer par
+  // langue reviendrait a la perdre quand la fiche est mal renseignee.
+  if (francais) url.searchParams.set("langRestrict", "fr");
   if (process.env.GOOGLE_BOOKS_API_KEY) {
     url.searchParams.set("key", process.env.GOOGLE_BOOKS_API_KEY);
   }
@@ -51,7 +56,7 @@ async function appeler(requete, essaisRestants = 2) {
     // Deux essais espaces, avec une pause qui double, suffisent en pratique.
     if (reponse.status === 503 && essaisRestants > 0) {
       await new Promise((suite) => setTimeout(suite, 700 * (3 - essaisRestants)));
-      return appeler(requete, essaisRestants - 1);
+      return appeler(requete, { essaisRestants: essaisRestants - 1, francais });
     }
     return null;
   }
@@ -100,6 +105,6 @@ export async function chercherParIsbn(isbn) {
 /** Recherche de secours par titre. */
 export async function chercherParTitre(titre) {
   if (!titre) return [];
-  const donnees = await appeler(`intitle:${titre}`);
+  const donnees = await appeler(`intitle:${titre}`, { francais: true });
   return (donnees?.items ?? []).slice(0, 8).map(lireVolume);
 }

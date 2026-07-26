@@ -121,7 +121,7 @@ export async function chercherParTitre(titre) {
   url.searchParams.set("limit", "10");
   url.searchParams.set(
     "fields",
-    "title,first_publish_year,cover_i,author_name,publisher,number_of_pages_median",
+    "title,first_publish_year,cover_i,author_name,publisher,number_of_pages_median,language",
   );
 
   try {
@@ -140,6 +140,9 @@ export async function chercherParTitre(titre) {
         editeur: meilleureGraphie(document.publisher),
         nb_pages: document.number_of_pages_median ?? null,
         jaquette_url: `${COUVERTURES.replace("/b/isbn", "/b/id")}/${document.cover_i}-L.jpg`,
+        // Sert a privilegier les editions francaises au classement : c'est
+        // celle qu'on a en main, avec sa couverture et son titre traduits.
+        francais: (document.language ?? []).includes("fre"),
         intervenants: (document.author_name ?? []).slice(0, 3).map((nom) => ({
           nom,
           role: "auteur",

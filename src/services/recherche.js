@@ -264,13 +264,20 @@ function composer(notice, enrichissement, livre, code) {
  */
 function classer(propositions, recherche) {
   return propositions
-    .map((proposition) => ({
-      proposition,
-      score: Math.max(
+    .map((proposition) => {
+      const surTitre = Math.max(
         ressemblance(recherche, proposition.titre),
         ressemblance(recherche, proposition.titre_original),
-      ),
-    }))
+      );
+
+      // A ressemblance egale, l'edition francaise passe devant : c'est celle
+      // qu'on a en main, avec son titre et sa couverture traduits. La BnF ne
+      // catalogue que le depot legal francais, elle est donc francaise par
+      // construction.
+      const francais = proposition.francais || proposition.source === "bnf";
+
+      return { proposition, score: Math.min(surTitre + (francais ? 0.05 : 0), 1) };
+    })
     .sort((a, b) => b.score - a.score)
     .map(({ proposition, score }) => ({ ...proposition, score: Number(score.toFixed(2)) }));
 }
