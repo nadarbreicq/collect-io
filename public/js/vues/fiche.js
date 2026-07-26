@@ -108,6 +108,10 @@ function blocScan(surResultat, surRechercheTitre) {
 
   const etat = element("p", { class: "compteur", style: "margin:.4rem 0 0" });
 
+  // Zone d'alerte separee de la ligne d'etat : un doublon doit sauter aux yeux,
+  // pas se fondre dans une phrase grise que l'on survole sans la lire.
+  const alerte = element("div", { style: "margin-top:.5rem" });
+
   const bouton = element("button", { type: "button", texte: "Rechercher" });
 
   let enCours = false;
@@ -123,10 +127,11 @@ function blocScan(surResultat, surRechercheTitre) {
     champCode.disabled = true;
     bouton.disabled = true;
     etat.textContent = "Recherche dans la BnF, TMDB et Google Books...";
+    alerte.replaceChildren();
 
     try {
       const resultat = await api.scanner(code);
-      surResultat(resultat, etat);
+      surResultat(resultat, { etat, alerte });
     } catch (erreur) {
       etat.textContent = erreur.message;
     } finally {
@@ -165,6 +170,7 @@ function blocScan(surResultat, surRechercheTitre) {
       }),
     ]),
     etat,
+    alerte,
   ]);
 }
 
@@ -413,7 +419,39 @@ function formulaire(
   };
 
   /** Adapte un rapport de scan au remplissage commun. */
-  const appliquer = (resultat, etat) => {
+  const appliquer = (resultat, { etat, alerte }) => {
+    // Le doublon est signale des le scan, avant meme d'avoir rempli quoi que ce
+    // soit : c'est a ce moment qu'on a encore le boitier en main et qu'on peut
+    // trancher s'il s'agit vraiment d'un second exemplaire.
+    const deja = resultat.deja_possede ?? [];
+    if (deja.length > 0) {
+      alerte.replaceChildren(
+        element("div", { class: "carte", style: "border-color:var(--alerte)" }, [
+          element("strong", {
+            style: "color:var(--alerte)",
+            texte: `Deja en bibliotheque (${deja.length})`,
+          }),
+          element(
+            "div",
+            { class: "liste", style: "gap:.25rem;margin-top:.4rem" },
+            deja.map((autre) =>
+              element("div", { class: "ligne-meta" }, [
+                autre.titre,
+                autre.annee_oeuvre ? ` (${autre.annee_oeuvre})` : "",
+                autre.doublon === "confirme" ? " - deja marque comme doublon" : "",
+              ]),
+            ),
+          ),
+          element("p", {
+            class: "compteur",
+            style: "margin:.4rem 0 0",
+            texte: "Enregistrez uniquement s'il s'agit d'un vrai second exemplaire.",
+          }),
+        ]),
+      );
+      notifier(`Ce code est deja en bibliotheque : ${deja[0].titre}`, "erreur");
+    }
+
     if (!resultat.trouve) {
       // Le code reste utile meme sans fiche : son prefixe dit s'il s'agit d'un
       // livre, ce qui pre-remplit correctement le type et le support.
@@ -432,13 +470,9 @@ function formulaire(
 
     remplir(resultat);
 
-    const deja = resultat.deja_possede ?? [];
     etat.textContent =
       `Fiche trouvee (${resultat.sources.join(", ") || "aucune source"}).` +
-      (resultat.aChoisir ? " Identification incertaine, verifiez le titre." : "") +
-      (deja.length > 0
-        ? ` Deja en collection (${deja.length}) : indiquez s'il s'agit d'un vrai second exemplaire.`
-        : "");
+      (resultat.aChoisir ? " Identification incertaine, verifiez le titre." : "");
   };
 
   const enregistrer = async ({ enchainer = false } = {}) => {
