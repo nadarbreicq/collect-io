@@ -89,7 +89,7 @@ Le code et la base de donnees sont completement separes :
 
 Node 22 ou superieur est requis.
 
-    git clone git@github.com:nadarbreicq/collect-io.git collect-io-app
+    git clone https://github.com/nadarbreicq/collect-io.git collect-io-app
     cd collect-io-app
     npm install
     npm run dev
