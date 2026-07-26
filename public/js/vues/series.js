@@ -300,6 +300,11 @@ export async function afficherDetail(racine, id) {
                 class: "vignette-titre",
                 texte: item.tome ? `${libelleTome(item.type)} ${item.tome}` : item.titre,
               }),
+              // Le numero seul suffit pour une saison, mais un album porte un
+              // titre propre : c'est lui qu'on cherche des yeux dans une serie.
+              item.tome && item.titre
+                ? element("span", { class: "vignette-titre", style: "font-weight:400", texte: item.titre })
+                : null,
               element("span", { class: "vignette-meta", texte: item.annee_oeuvre ?? "" }),
             ],
           ),
