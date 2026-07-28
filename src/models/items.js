@@ -10,8 +10,8 @@ import { trouverOuCreer } from "./personnes.js";
 
 const CHAMPS_MODIFIABLES = [
   "type", "titre", "titre_original", "annee_oeuvre", "annee_edition",
-  "ean", "isbn", "serie_id", "tome", "est_coffret", "contenu", "doublon",
-  "editeur", "resume", "duree_min", "nb_pages", "genres",
+  "ean", "isbn", "serie_id", "tome", "tome_fin", "est_coffret", "contenu", "doublon",
+  "editeur", "resume", "duree_min", "nb_pages", "genres", "bande_annonce",
   "vu", "vu_le", "emplacement", "prete_a", "notes", "source", "tmdb_id",
 ];
 
@@ -48,8 +48,8 @@ function depuisBase(ligne) {
 // identifiant.
 const COLONNES = `
   id, type, titre, titre_original, annee_oeuvre, annee_edition, ean, isbn,
-  serie_id, tome, est_coffret, contenu, doublon, editeur, resume, duree_min,
-  nb_pages, genres, vu, vu_le, emplacement, prete_a, notes, source, tmdb_id,
+  serie_id, tome, tome_fin, est_coffret, contenu, doublon, editeur, resume, duree_min,
+  nb_pages, genres, bande_annonce, vu, vu_le, emplacement, prete_a, notes, source, tmdb_id,
   created_at, updated_at,
   (jaquette IS NOT NULL) AS a_jaquette,
   length(jaquette) AS jaquette_octets
@@ -213,6 +213,16 @@ export function lister(filtres = {}) {
   if (filtres.emplacement) {
     conditions.push("i.emplacement = @emplacement");
     parametres.emplacement = filtres.emplacement;
+  }
+
+  // Filtre par intervenant. La recherche libre trouve deja un nom, mais elle le
+  // cherche aussi dans les titres et les resumes : cliquer sur un acteur doit
+  // ramener ce qu'il a tourne, pas les films dont le resume le cite.
+  if (filtres.personne_id) {
+    conditions.push(
+      "EXISTS (SELECT 1 FROM item_personnes ip WHERE ip.item_id = i.id AND ip.personne_id = @personne_id)",
+    );
+    parametres.personne_id = Number(filtres.personne_id);
   }
 
   const ou = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";

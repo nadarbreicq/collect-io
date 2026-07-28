@@ -48,13 +48,24 @@ export function manques(serieId) {
     .get(serieId);
   if (!serie) return null;
 
-  const tomes = db
+  // Une integrale couvre un intervalle : on lit les deux bornes et on deplie.
+  // Sans cela, une integrale des tomes 1 a 5 ne comptait que pour le tome 1, et
+  // les quatre suivants passaient pour manquants.
+  const intervalles = db
     .prepare(
-      `SELECT DISTINCT tome FROM items
+      `SELECT DISTINCT tome, tome_fin FROM items
         WHERE serie_id = ? AND tome IS NOT NULL ORDER BY tome`,
     )
-    .all(serieId)
-    .map((ligne) => ligne.tome);
+    .all(serieId);
+
+  const possedes = new Set();
+  for (const { tome, tome_fin } of intervalles) {
+    // Une borne de fin absente ou incoherente ramene au cas du tome unique.
+    const fin = tome_fin && tome_fin > tome ? tome_fin : tome;
+    for (let rang = tome; rang <= fin; rang += 1) possedes.add(rang);
+  }
+
+  const tomes = [...possedes].sort((a, b) => a - b);
 
   if (tomes.length === 0) {
     return { serie, possedes: [], manquants: [], complete: false };
@@ -62,7 +73,6 @@ export function manques(serieId) {
 
   const dernier = tomes[tomes.length - 1];
   const cible = serie.nb_tomes_total ?? dernier;
-  const possedes = new Set(tomes);
 
   const manquants = [];
   for (let tome = 1; tome <= cible; tome += 1) {
@@ -80,7 +90,8 @@ export function manques(serieId) {
 export function lister() {
   const series = db
     .prepare(
-      `SELECT s.*, s.type AS type_impose, count(i.id) AS nb_items, max(i.tome) AS dernier_tome,
+      `SELECT s.*, s.type AS type_impose, count(i.id) AS nb_items,
+              max(COALESCE(i.tome_fin, i.tome)) AS dernier_tome,
 
               -- Type de la serie : celui impose a la main s'il existe, sinon
               -- celui qui domine parmi ses items.
@@ -128,7 +139,7 @@ export function lire(id) {
 
   detail.items = db
     .prepare(
-      `SELECT id, titre, tome, type, annee_oeuvre, vu, updated_at,
+      `SELECT id, titre, tome, tome_fin, type, annee_oeuvre, vu, updated_at,
               (jaquette IS NOT NULL) AS a_jaquette,
               length(jaquette) AS jaquette_octets
          FROM items WHERE serie_id = ?

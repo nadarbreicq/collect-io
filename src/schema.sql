@@ -61,6 +61,11 @@ CREATE TABLE IF NOT EXISTS items (
   serie_id        INTEGER REFERENCES series(id),
   tome            INTEGER,
 
+  -- Integrale : un seul objet physique couvrant plusieurs tomes. `tome` porte
+  -- le premier, `tome_fin` le dernier. NULL pour un volume ordinaire, ce qui
+  -- laisse le cas courant strictement inchange.
+  tome_fin        INTEGER,
+
   -- Coffrets et objets composites
   est_coffret     INTEGER NOT NULL DEFAULT 0,
   contenu         TEXT,      -- liste libre de ce que contient le coffret
@@ -74,6 +79,7 @@ CREATE TABLE IF NOT EXISTS items (
   duree_min       INTEGER,   -- video
   nb_pages        INTEGER,   -- papier
   genres          TEXT,      -- JSON : ["Drame","Survie"]
+  bande_annonce   TEXT,      -- adresse d'une bande-annonce, video uniquement
 
   -- Jaquette stockee dans la base, pour n'avoir qu'un seul fichier a sauvegarder
   jaquette        BLOB,

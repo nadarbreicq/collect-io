@@ -35,9 +35,15 @@ export function trouverOuCreer(nom, tmdbId = null) {
 /** Liste des personnes, avec le nombre d'items rattaches. */
 export function lister({ q = "", limite = 200 } = {}) {
   const filtre = q ? "WHERE p.nom LIKE @q" : "";
-  return db
+
+  // `group_concat(DISTINCT ...)` donne les roles cumules d'une personne : le
+  // meme nom peut etre scenariste ici et dessinateur ailleurs, et l'ecran doit
+  // le dire sans avoir a ouvrir la fiche.
+  const personnes = db
     .prepare(
-      `SELECT p.id, p.nom, p.tmdb_id, count(ip.item_id) AS nb_items
+      `SELECT p.id, p.nom, p.tmdb_id,
+              count(DISTINCT ip.item_id) AS nb_items,
+              group_concat(DISTINCT ip.role) AS roles
          FROM personnes p
          LEFT JOIN item_personnes ip ON ip.personne_id = p.id
          ${filtre}
@@ -47,6 +53,48 @@ export function lister({ q = "", limite = 200 } = {}) {
         LIMIT ${Math.min(Number(limite) || 200, 500)}`,
     )
     .all(q ? { q: `%${q}%` } : {});
+
+  if (personnes.length === 0) return [];
+
+  // Trois jaquettes par personne, pour l'apercu empile de sa carte.
+  //
+  // Une fonction de fenetrage plutot qu'une requete par personne : sur deux
+  // cents intervenants, la seconde forme ferait deux cents allers-retours pour
+  // dessiner un seul ecran.
+  const apercus = db
+    .prepare(
+      `SELECT personne_id, item_id, updated_at, jaquette_octets FROM (
+         SELECT ip.personne_id,
+                i.id AS item_id,
+                i.updated_at,
+                length(i.jaquette) AS jaquette_octets,
+                row_number() OVER (
+                  PARTITION BY ip.personne_id
+                  ORDER BY i.annee_oeuvre DESC, i.id
+                ) AS rang
+           FROM item_personnes ip
+           JOIN items i ON i.id = ip.item_id
+          WHERE i.jaquette IS NOT NULL
+       ) WHERE rang <= 3`,
+    )
+    .all();
+
+  const parPersonne = new Map();
+  for (const apercu of apercus) {
+    if (!parPersonne.has(apercu.personne_id)) parPersonne.set(apercu.personne_id, []);
+    parPersonne.get(apercu.personne_id).push({
+      id: apercu.item_id,
+      updated_at: apercu.updated_at,
+      jaquette_octets: apercu.jaquette_octets,
+      a_jaquette: true,
+    });
+  }
+
+  return personnes.map((personne) => ({
+    ...personne,
+    roles: personne.roles ? personne.roles.split(",") : [],
+    apercus: parPersonne.get(personne.id) ?? [],
+  }));
 }
 
 export function lire(id) {

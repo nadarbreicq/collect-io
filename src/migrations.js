@@ -101,8 +101,54 @@ export function typesEnTable(db) {
   return true;
 }
 
+/**
+ * Ajoute `items.tome_fin`, pour les integrales.
+ *
+ * Un objet physique couvrant plusieurs tomes ne rentrait pas dans le modele :
+ * `tome` est un entier unique. Une integrale des tomes 1 a 5 s'ecrit desormais
+ * `tome = 1, tome_fin = 5`, et le suivi des manques compte tout l'intervalle
+ * comme possede. Trois integrales couvrent ainsi 1-5, 6-7 et 8-9 dans une meme
+ * collection, sans dupliquer une ligne par tome.
+ *
+ * Migration purement additive : SQLite sait ajouter une colonne sans recreer la
+ * table, et une colonne nouvelle vaut NULL partout, ce qui laisse les objets
+ * existants se comporter exactement comme avant.
+ */
+export function colonneTomeFin(db) {
+  const colonnes = db
+    .prepare("SELECT name FROM pragma_table_info('items')")
+    .all()
+    .map((colonne) => colonne.name);
+
+  if (colonnes.includes("tome_fin")) return false;
+
+  db.exec("ALTER TABLE items ADD COLUMN tome_fin INTEGER");
+  return true;
+}
+
+/**
+ * Ajoute `items.bande_annonce`, l'adresse d'une bande-annonce.
+ *
+ * TMDB la fournit pour les films et les series ; les sources de livres n'ont
+ * pas d'equivalent, donc le champ ne concerne que la famille video. Comme pour
+ * `tome_fin`, l'ajout est purement additif.
+ */
+export function colonneBandeAnnonce(db) {
+  const colonnes = db
+    .prepare("SELECT name FROM pragma_table_info('items')")
+    .all()
+    .map((colonne) => colonne.name);
+
+  if (colonnes.includes("bande_annonce")) return false;
+
+  db.exec("ALTER TABLE items ADD COLUMN bande_annonce TEXT");
+  return true;
+}
+
 export function appliquer(db) {
   const faites = [];
   if (typesEnTable(db)) faites.push("types en table de reference");
+  if (colonneTomeFin(db)) faites.push("colonne tome_fin pour les integrales");
+  if (colonneBandeAnnonce(db)) faites.push("colonne bande_annonce");
   return faites;
 }
