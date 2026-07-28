@@ -17,6 +17,7 @@ serveur reste a faire.
 - Recuperer automatiquement les metadonnees (titre, annee, jaquette, casting...)
 - Rechercher et filtrer sa collection facilement
 - Suivre les doublons, les prets et les tomes manquants d'une serie, integrales comprises
+- Rescanner une fiche ancienne pour reprendre ce que les catalogues ont publie depuis
 - Exporter en CSV a tout moment
 - Sauvegarder automatiquement la base de donnees (bouton manuel + planification)
 
@@ -45,6 +46,12 @@ compte pour deux entrees ; un coffret integrale compte pour une seule.
   relais quand Google Books repond 429, ce qui arrive des les premiers lots sans cle.
   Sa recherche par titre alimente l'ecran de choix, ou elle retrouve les editions
   francaises de BD et de mangas avec leur couverture.
+- **RAWG** : jeux video (jaquette, annee, plateformes). Cle gratuite recommandee si la
+  collection en contient : sans elle, la recherche se rabat sur Wikipedia, dont l'API
+  exclut les images non libres et donc les jaquettes de jeux.
+- **UPCitemdb** : dernier recours quand aucune source ne connait un code-barres. Sans
+  cle, mais limitee a une centaine de requetes par jour, donc appelee en tout dernier.
+  Elle reconnait des imports et des DVD anciens que le depot legal francais ignore.
 
 Les jaquettes de BD, comics et mangas sont le point faible de la chaine automatique :
 la BnF n'en fournit aucune, et aucune API gratuite ne les couvre correctement.

@@ -93,6 +93,8 @@ les sources de metadonnees dans l'ordre et constitue une fiche candidate.
     EAN / ISBN
        |
        +--> BnF (catalogue general, API SRU)      -> titre fiable, annee, auteurs, editeur
+       |      \
+       |       (rien) --> UPCitemdb               -> un titre, brut, en dernier recours
        |
        +--> TMDB (si film ou serie)               -> jaquette, casting, resume, genres
        |
@@ -100,6 +102,22 @@ les sources de metadonnees dans l'ordre et constitue une fiche candidate.
        |
        v
     fiche candidate
+
+UPCitemdb prend exactement la place de la BnF dans cette chaine : elle ne fournit pas
+une fiche mais un TITRE, que l'enrichissement traite ensuite comme n'importe quel autre.
+Ce titre est un intitule d'annonce de place de marche, bruyant et souvent abime :
+
+    "Asterix & Cleopatra ( Ast rix et Cl opatre ) [ NON-USA FORMAT, PAL, Reg.0 Import ]"
+
+Un nettoyage retire les crochets, les mentions de format et de region, et la variante
+entre parentheses -- souvent celle dont les accents ont ete perdus. Le titre nettoye
+tombe alors sous le seuil de ressemblance de TMDB, ce qui est **voulu** : la fiche arrive
+marquee incertaine, avec ses propositions, et se confirme d'un clic. Abaisser le seuil
+pour ces cas reintroduirait les rapprochements silencieusement faux que ce seuil existe
+precisement pour empecher.
+
+Elle n'est appelee qu'en tout dernier, jamais en amont : son palier gratuit est plafonne
+a une centaine de requetes par jour, qu'un seul traitement par lot epuiserait.
 
 ### 3. La validation (manuelle, assumee)
 
@@ -119,11 +137,33 @@ qu'aucune API ne peut savoir (emplacement dans la maison, doublon assume, etat).
 | TMDB | Enrichir films et series : jaquette, casting, resume, genres | Oui, gratuite | Internationale, excellente, mais ne connait PAS les codes-barres |
 | Google Books | Enrichir BD et mangas : couverture, resume, pagination | Recommandee (quota par IP sans cle) | Bonne via ISBN |
 | Open Library | Dernier recours pour les livres : titre, auteur, couverture | Aucune | Faible sur les BD et mangas francais, correcte sur les romans courants |
+| RAWG | Jeux video : jaquette, annee, plateformes, genres | Oui, gratuite | Toutes machines, plus de 800 000 titres. Ne connait PAS les codes-barres |
+| Wikipedia | Repli sans cle pour les jeux | Aucune | Tres limitee : son API exclut les images non libres, donc les jaquettes de jeux |
+| UPCitemdb | Dernier recours pour resoudre un code-barres inconnu de tous | Aucune (palier d'essai, 100 requetes par jour) | Generaliste. Reconnait des imports et des DVD anciens que le depot legal ignore |
 
 Ordre d'appel pour un ISBN : BnF, puis Google Books, puis Open Library. Chacune ne
 comble que ce qui manque encore. Sans cle Google Books, le quota par adresse IP est
 epuise des les premiers lots et repond 429 : c'est precisement le cas ou Open Library
 prend le relais, ce qui justifie sa presence malgre sa couverture limitee.
+
+### Le cas particulier des jeux video
+
+Aucune des sources historiques ne couvre le jeu. Cherche parmi les films, un jeu
+ramenait des adaptations au cinema, ou des captures venues de sites de telechargement.
+Une categorie de recherche dediee corrige cela, servie par RAWG.
+
+La ou le bat blesse : **aucune base gratuite ne fait le lien entre un code-barres et un
+jeu**. RAWG indexe des OEUVRES, pas des editions ; elle sait ce qu'est Watch Dogs, pas
+quel boitier porte tel EAN. Le depot legal francais couvre mal le jeu, et UPCitemdb n'y
+change rien. Pour un jeu, la voie est donc la recherche **par titre**, le code-barres
+etant saisi a la main ensuite -- il ne sert alors qu'a identifier l'exemplaire lors d'un
+scan ulterieur, et a declencher l'alerte doublon.
+
+Wikipedia a ete branchee en repli sans cle, puis retrogradee : son API `pageimages`
+**exclut deliberement les images non libres**, or une jaquette de jeu l'est toujours.
+Verifie sur Watch Dogs, Mario Kart 8 et Ocarina of Time : aucune image par cette voie.
+Elle ne remonte que des logos et des illustrations libres, et melangee aux resultats de
+RAWG elle salissait la grille de choix. Tant que RAWG repond, il repond seul.
 
 ### Le cas particulier des jaquettes de BD, comics et mangas
 
@@ -240,6 +280,7 @@ CREATE TABLE items (
   nb_pages        INTEGER,   -- papier
   genres          TEXT,      -- JSON : ["Drame","Survie"]
   bande_annonce   TEXT,      -- adresse YouTube, famille video uniquement
+  plateforme      TEXT,      -- console d'un jeu : Switch, PS5, PC...
 
   -- Jaquette
   jaquette        BLOB,
@@ -458,10 +499,45 @@ La recherche de la barre superieure porte sur les titres, mais aussi sur les nom
 intervenants, les editeurs, les emplacements et les notes : taper "Mikkelsen" retrouve
 ses films.
 
+Les champs d'une fiche suivent la **famille** du type choisi : un film montre sa duree,
+une BD ses pages, un jeu sa console. L'attribut de pertinence accepte plusieurs familles,
+car certains champs en concernent plusieurs -- un code-barres EAN vaut pour un boitier de
+film comme pour celui d'un jeu, alors qu'un ISBN ne concerne que le papier. Les roles des
+intervenants suivent la meme logique : un jeu propose auteur, realisation, musique et
+scenario, pas une distribution d'acteurs.
+
 Le code de l'interface construit le HTML par `textContent`, jamais par `innerHTML`. Un
 titre contenant un chevron doit s'afficher tel quel et non etre interprete comme du
 HTML : c'est la protection la plus simple contre l'injection de code par une donnee
 venue d'une API externe.
+
+## Le rescan d'une fiche existante
+
+Les catalogues se completent avec le temps. Une parution absente du depot legal au
+moment de la saisie y figure quelques mois plus tard, avec son resume, sa couverture et
+ses auteurs. Une fiche saisie a la main merite donc d'etre reproposee a la comparaison.
+
+Le bouton **Rescanner** occupe, sur une fiche existante, la place que le bloc de scan
+occupe sur une fiche neuve. Il relance la resolution du code-barres et compare le
+resultat au **formulaire en cours**, pas a la fiche enregistree : comparer a la base
+proposerait de reappliquer ce que l'on vient de corriger.
+
+Trois issues par champ :
+
+| Situation | Traitement |
+|---|---|
+| Valeur identique | ignoree |
+| Champ vide ici | proposee, **cochee d'office** : rien a perdre |
+| Valeur differente | proposee, **decochee**, cernee d'ambre |
+
+La regle qui gouverne l'ecran : **une valeur saisie ne se remplace jamais toute seule**.
+L'utilisateur a pu corriger une coquille de la source ; la lui rendre serait le pire
+service a lui rendre. La jaquette suit la meme logique et n'est proposee que si la fiche
+n'en a aucune : en remplacer une ferait perdre celle de l'edition reellement possedee,
+souvent photographiee a la main faute de source fiable.
+
+Rien n'est enregistre : les valeurs retenues sont ecrites dans le formulaire, que l'on
+valide ensuite apres avoir vu le resultat complet.
 
 ## Recherche et regroupements
 
