@@ -132,6 +132,11 @@ disponibles depuis n'importe quelle machine apres un `git pull`.
   local, dans un volume Docker en production.
 - Les cles d'API restent cote serveur. Le frontend ne recoit jamais de cle : il appelle
   l'API du backend, qui appelle TMDB, la BnF ou Google Books.
+- **Aucune ressource servie depuis un CDN.** Police, icones, feuilles de style et
+  scripts viennent du depot. L'application doit fonctionner sans acces reseau, et
+  ouvrir une page ne doit declencher aucune requete vers un tiers.
+- Pas de framework ni d'etape de construction cote navigateur : les modules ES sont
+  charges tels quels. Une dependance frontend se justifie par ecrit avant d'etre ajoutee.
 - Rien de ce que decrit `docs/SECURITE.md` ne doit entrer dans un commit.
 
 ## Stack

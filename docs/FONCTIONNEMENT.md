@@ -19,6 +19,11 @@ Deux Blu-ray du meme film (une edition simple et une edition collector) sont deu
 Trente tomes d'un manga sont trente lignes. Un coffret integrale est UNE ligne (c'est un
 seul objet physique), avec le nombre d'elements qu'il contient note dans la fiche.
 
+Une integrale papier couvrant plusieurs tomes reste elle aussi une seule ligne : elle
+porte le premier rang dans `tome` et le dernier dans `tome_fin`, et le suivi des
+manques deplie l'intervalle. Creer une ligne par tome couvert aurait contredit la regle
+et fausse tous les comptages d'objets.
+
 L'application est un serveur Node.js qui expose une API HTTP et sert une interface web.
 Elle tourne sur le reseau local uniquement.
 
@@ -27,13 +32,16 @@ Elle tourne sur le reseau local uniquement.
     src/
       server.js          assemblage : API, fichiers statiques, sauvegarde planifiee
       db.js              ouverture de la base et reglages SQLite
-      schema.sql         les cinq tables, en SQL lisible
+      schema.sql         les six tables, en SQL lisible
       routes/api.js      toutes les routes HTTP
-      models/            acces aux donnees : items, series, personnes
+      models/            acces aux donnees : items, series, personnes, types
+      migrations.js      evolutions du schema, rejouables sans dommage
       services/          logique metier sans lien avec HTTP
     public/
-      index.html         coquille de l'interface
-      styles.css         feuille de style unique
+      index.html         coquille de l'interface : en-tete, rail, modale
+      styles.css         feuille de style unique, jetons du systeme de design
+      icones.svg         sprite des icones employees, injecte au demarrage
+      polices/           Inter, trois graisses, sous-ensemble latin
       js/                modules du navigateur, un par ecran
 
 Trois couches, avec une regle simple : **une couche ne saute jamais par-dessus la
@@ -46,6 +54,14 @@ Le projet n'utilise que deux dependances, `express` et `better-sqlite3`. Tout le
 vient de Node : le client HTTP (`fetch`), la lecture du fichier `.env`
 (`--env-file-if-exists`), le rechargement a chaud (`--watch`). Cela evite les centaines
 de paquets qu'un projet Node accumule d'ordinaire, et autant d'occasions de casse.
+
+L'interface n'a pas de dependance non plus : ni framework, ni etape de construction.
+Le navigateur charge directement les modules de `public/js/`. La police et les icones
+sont **servies depuis le depot**, jamais depuis un CDN : l'application doit fonctionner
+sans acces reseau, et aucune requete ne doit partir vers un tiers a l'ouverture d'une
+page. Inter pese 24 Kio par graisse en sous-ensemble latin ; les icones sont reduites a
+un sprite SVG des seuls traces employes, soit 22 Kio la ou la fonte complete du
+catalogue en pesait dix fois plus.
 
 ## Le parcours d'un item, du scan a la fiche
 
@@ -167,9 +183,10 @@ Piste de secours en cas de trou de couverture : l'API DVDFr (recherche par `genc
 bonne sur les editions Blu-ray francaises, mais quota serre et endpoint actuellement en
 panne au moment de la redaction).
 
-## Modele de donnees (proposition)
+## Modele de donnees
 
-Un seul fichier SQLite, cinq tables. Les jaquettes sont stockees DANS la base, en BLOB :
+Un seul fichier SQLite, six tables : les cinq du catalogue, plus `types` qui sert de
+reference. Les jaquettes sont stockees DANS la base, en BLOB :
 la base reste un fichier unique, donc la sauvegarde reste une seule operation et l'appli
 ne depend pas de la survie des URLs de TMDB.
 
@@ -187,10 +204,11 @@ Une ligne = un objet physique.
 CREATE TABLE items (
   id              INTEGER PRIMARY KEY,
 
-  -- Nature de l'oeuvre
-  type            TEXT NOT NULL CHECK (type IN (
-                    'film','serie','documentaire','spectacle','concert',
-                    'bd','manga','artbook')),
+  -- Nature de l'oeuvre. C'etait une contrainte CHECK figee : ajouter un type
+  -- imposait alors de recreer la table, SQLite ne sachant pas alterer une
+  -- contrainte. La table de reference `types` rend l'ajout gratuit tout en
+  -- gardant l'integrite.
+  type            TEXT NOT NULL REFERENCES types(cle),
 
   -- Identification
   titre           TEXT NOT NULL,
@@ -203,6 +221,10 @@ CREATE TABLE items (
   -- Regroupement en serie (BD, manga, sagas)
   serie_id        INTEGER REFERENCES series(id),
   tome            INTEGER,
+
+  -- Integrale : un seul objet couvrant plusieurs tomes. `tome` porte le
+  -- premier, `tome_fin` le dernier. NULL pour un volume ordinaire.
+  tome_fin        INTEGER,
 
   -- Coffrets et objets composites
   est_coffret     INTEGER NOT NULL DEFAULT 0,
@@ -217,6 +239,7 @@ CREATE TABLE items (
   duree_min       INTEGER,   -- video
   nb_pages        INTEGER,   -- papier
   genres          TEXT,      -- JSON : ["Drame","Survie"]
+  bande_annonce   TEXT,      -- adresse YouTube, famille video uniquement
 
   -- Jaquette
   jaquette        BLOB,
@@ -370,7 +393,7 @@ autre interface, la meme API.
 |---|---|
 | `GET /health` | Etat du serveur, de la base et des sources |
 | `GET /api/stats` | Compteurs, repartitions, emplacements |
-| `GET /api/items` | Recherche filtree. Parametres : `q`, `type`, `support`, `vu`, `serie_id`, `emplacement`, `tri` |
+| `GET /api/items` | Recherche filtree. Parametres : `q`, `type`, `support`, `vu`, `prete`, `doublon`, `serie_id`, `personne_id`, `emplacement`, `tri` |
 | `POST /api/items` | Ajoute un item, ses supports et ses intervenants |
 | `GET /api/items/:id` | Fiche complete |
 | `PATCH /api/items/:id` | Modifie un item |
@@ -382,6 +405,10 @@ autre interface, la meme API.
 | `GET /api/personnes` | Personnes creditees, avec leur nombre d'items |
 | `GET /api/personnes/:id` | Une personne et tout ce qu'on possede d'elle |
 | `POST /api/personnes/fusion` | Fusionne deux orthographes d'un meme nom |
+| `GET /api/types` | Les types d'objets et leurs attributs |
+| `POST /api/types` | Ajoute un type |
+| `PATCH /api/types/:cle` | Modifie famille, unite ou verbe |
+| `DELETE /api/types/:cle` | Retire un type ajoute, si aucun item ne l'utilise |
 | `GET /api/scan/:code` | Resout un code-barres |
 | `POST /api/scan/lot` | Traite une file de codes |
 | `GET /api/recherche` | Recherche par titre, en repli |
@@ -403,11 +430,29 @@ trente requetes simultanees serait un bon moyen de se faire bloquer.
 
 | Ecran | Role |
 |---|---|
-| Collection | Grille des jaquettes, recherche et filtres par type, support, vu, emplacement |
-| Scanner | File de codes-barres, traitement par lot, ecran de validation |
-| Series | Regroupement des tomes et tomes manquants |
+| Bibliotheque | Les objets, en etagere ou en grille, avec les cartes Progression et A surveiller |
+| Ajouter | Trois modes : fiche complete, a la suite, par lot |
+| Collections | Series et sagas, une case par tome, suivi des manques |
 | Personnes | Qui figure dans la collection, et fusion des doublons de noms |
-| Outils | Statistiques, export CSV, sauvegardes, etat des sources |
+| Outils | Statistiques, types d'objets, export CSV, sauvegardes, etat des sources |
+
+Les anciens noms restent acceptes dans l'adresse (`#/collection`, `#/scan`,
+`#/series`) : un signet ou un lien deja pris continue de fonctionner.
+
+La coque est commune a tous les ecrans : un en-tete collant avec la recherche et le
+selecteur de theme, un rail a gauche qui liste les rayons et trois "coups d'oeil"
+transverses (pas encore vus, sortis de la maison, doubles exemplaires). Sous 900 px, le
+rail cede la place a une barre d'onglets basse ; **seules des variables CSS changent**,
+la structure du document est identique des deux cotes, ce qui evite d'entretenir deux
+interfaces en parallele.
+
+Le theme suit le systeme d'exploitation par defaut, avec une bascule manuelle claire /
+sombre retenue d'une visite a l'autre.
+
+Les filtres de la bibliotheque sont **mutuellement exclusifs** : poser un rayon efface
+la recherche, et inversement. Deux filtres cumules produiraient des ecrans vides qu'on
+ne saurait pas expliquer, et la puce d'annulation ne pourrait plus dire d'un mot ce qui
+est en cours.
 
 La recherche de la barre superieure porte sur les titres, mais aussi sur les noms des
 intervenants, les editeurs, les emplacements et les notes : taper "Mikkelsen" retrouve
@@ -446,6 +491,17 @@ Deux mecanismes complementaires :
    automatiquement, sans rien saisir.
 2. **La fin de serie** : si `series.nb_tomes_total` vaut 30 et que le dernier tome possede
    est le 24, les tomes 25 a 30 manquent. Necessite de renseigner le total une fois.
+
+Les **integrales** sont depliees avant le calcul : un objet portant `tome = 1` et
+`tome_fin = 5` compte pour les cinq rangs. Trois integrales couvrant 1-5, 6-7 et 8-9
+completent donc une collection de neuf tomes sans creer neuf fiches, ce qui reste fidele
+a la regle "un objet physique = une ligne".
+
+L'ecran Collections traduit tout cela en **une case par tome** : pleine si le rang est
+couvert, en pointilles sinon. Cliquer une case pleine ouvre la fiche de l'objet qui la
+couvre ; cliquer une case vide bascule vers Ajouter avec la serie et le rang deja poses.
+Une phrase suffisait a dire ce qui manque, mais elle demandait d'etre lue ; les cases se
+voient.
 
 ## Sauvegarde
 
@@ -593,4 +649,4 @@ compose, donc le script `prestart` n'a rien a faire ici.
 **Le HEALTHCHECK interroge `/health`.** Sans lui, Docker ne surveille qu'une chose : le
 processus tourne-t-il encore. Or une application peut etre plantee tout en ayant un
 processus bien vivant. La route verifiant aussi que la base repond, un conteneur declare
-sain l'est reellement, et Portainer l'affichera comme tel.
+sain l'est reellement, et toute interface de supervision l'affichera comme tel.

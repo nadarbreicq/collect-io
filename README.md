@@ -7,7 +7,8 @@ export CSV. Auto-heberge via Docker.
 
 ## Statut
 
-Fonctionnel en local. Reste a deployer sur le serveur via Docker et Portainer.
+Fonctionnel et utilise au quotidien, en reseau local. Le deploiement Docker sur un
+serveur reste a faire.
 
 ## Objectifs
 
@@ -15,7 +16,7 @@ Fonctionnel en local. Reste a deployer sur le serveur via Docker et Portainer.
 - Saisir vite : lecteur de codes-barres USB, scan en masse puis traitement par lot
 - Recuperer automatiquement les metadonnees (titre, annee, jaquette, casting...)
 - Rechercher et filtrer sa collection facilement
-- Suivre les doublons, les prets et les tomes manquants d'une serie
+- Suivre les doublons, les prets et les tomes manquants d'une serie, integrales comprises
 - Exporter en CSV a tout moment
 - Sauvegarder automatiquement la base de donnees (bouton manuel + planification)
 
@@ -28,8 +29,10 @@ compte pour deux entrees ; un coffret integrale compte pour une seule.
 
 - Backend : Node.js 22 / Express
 - Base de donnees : SQLite (fichier unique, hors du depot Git), via `better-sqlite3`
-- Frontend : interface web simple, servie par Express
-- Deploiement : Docker, gere via Portainer
+- Frontend : modules ES charges directement par le navigateur, sans framework ni etape
+  de construction. Police et icones servies depuis le depot, aucune requete vers un CDN
+- Deux dependances en tout, toutes deux cote serveur
+- Mise en service : service systemd utilisateur en local, image Docker pour un serveur
 
 ## Sources de metadonnees
 
@@ -64,7 +67,8 @@ La base de donnees vit a cote du depot, jamais dedans :
     |- collect-io-app/    ce depot Git
     |  |- docs/           documentation du projet
     |  |- src/            code du backend
-    |  |- public/         frontend
+    |  |- public/         frontend, police et icones embarquees
+    |  |- deploy/         unite systemd pour un demarrage automatique
     |  |- scripts/        utilitaires de developpement
     |  |- private/        notes personnelles, non suivi par Git
     |- data/
@@ -143,14 +147,20 @@ d'un coup que le serveur tourne et que la base est trouvee et lisible.
 
 | Ecran | Role |
 |---|---|
-| Collection | Grille des jaquettes, recherche et filtres |
-| Scanner | File de codes-barres, traitement par lot, validation |
-| Series | Regroupement des tomes et tomes manquants |
+| Bibliotheque | Les objets, en etagere ou en grille, avec la progression et ce qui est a surveiller |
+| Ajouter | Trois modes : fiche complete, a la suite, par lot |
+| Collections | Series et sagas, une case par tome, suivi des manques |
 | Personnes | Qui figure dans la collection, fusion des doublons de noms |
-| Outils | Statistiques, export CSV, sauvegardes, etat des sources |
+| Outils | Statistiques, types d'objets, export CSV, sauvegardes, etat des sources |
+
+Un rail a gauche donne acces aux rayons et a trois coups d'oeil transverses : ce qui
+n'est pas encore vu, ce qui est sorti de la maison, les doubles exemplaires. Sous
+900 px, il cede la place a une barre d'onglets basse.
 
 La recherche porte sur les titres, mais aussi sur les noms des intervenants, les
 editeurs, les emplacements et les notes.
+
+Le theme suit le systeme d'exploitation, avec une bascule manuelle claire / sombre.
 
 ## Deploiement Docker
 
@@ -178,6 +188,14 @@ planification automatique.
 
 MIT, voir [LICENSE](LICENSE). Le code est reutilisable librement, y compris
 commercialement, a condition de conserver la mention de copyright.
+
+Deux ressources tierces sont redistribuees avec l'application :
+
+- **Inter**, sous SIL Open Font License 1.1 (Copyright 2020 The Inter Project
+  Authors). Le texte de la licence accompagne la fonte, dans
+  [public/polices/LICENCE.txt](public/polices/LICENCE.txt), comme l'OFL l'exige.
+- **Phosphor Icons**, sous licence MIT. L'attribution figure en tete du sprite
+  [public/icones.svg](public/icones.svg).
 
 Cela ne couvre que le code. Les metadonnees et les jaquettes recuperees a l'execution
 appartiennent a leurs sources respectives (BnF, TMDB, Google Books, Open Library) et
