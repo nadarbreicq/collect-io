@@ -27,6 +27,7 @@ import {
   resumerSupports,
 } from "../ui.js";
 import { filtrerSur } from "./bibliotheque.js";
+import { ouvrirRescan } from "./rescan.js";
 
 function champ(nom, libelle, valeur, options = {}) {
   const commun = { name: nom, value: valeur ?? "" };
@@ -697,6 +698,70 @@ function formulaire(
   // Deux colonnes : la jaquette a gauche, tout le reste a droite. La jaquette
   // est le seul element de largeur fixe du formulaire, et la sortir du flux des
   // champs evite qu'elle etire la grille ou se retrouve coincee au milieu.
+  /**
+   * Bloc de rescan, pendant du bloc de scan pour une fiche deja enregistree.
+   *
+   * Les catalogues se completent : une parution absente du depot legal au
+   * moment de la saisie y figure souvent quelques mois plus tard. Relancer la
+   * recherche et comparer evite de ressaisir a la main ce qui est devenu
+   * disponible.
+   */
+  const blocRescan = () => {
+    const code = item.ean || item.isbn;
+
+    return element("div", { class: "carte champ-large", style: "margin-bottom:.25rem" }, [
+      element("div", { class: "rangee", style: "gap:10px" }, [
+        element("div", { style: "min-width:0;flex:1 1 auto" }, [
+          element("div", { class: "etiquette-champ", texte: "Sources" }),
+          element("p", {
+            class: "compteur",
+            style: "margin-top:4px",
+            texte: code
+              ? `Fiche saisie a partir de ${item.source ?? "une saisie manuelle"}. Les catalogues evoluent : relancez la recherche pour voir ce qui est devenu disponible.`
+              : "Aucun code-barres sur cette fiche : la comparaison automatique n'est pas possible. Utilisez la recherche par titre.",
+          }),
+        ]),
+        code
+          ? element(
+              "button",
+              {
+                class: "bouton principal",
+                type: "button",
+                onclick: () =>
+                  ouvrirRescan(item, {
+                    form,
+                    surJaquette: (url) => jaquette.definirUrl(url),
+                    surIntervenants: {
+                      actuels: () => intervenants.valeurs(),
+                      ajouter: (gens) => intervenants.definir([...intervenants.valeurs(), ...gens]),
+                    },
+                  }),
+              },
+              [icone("arrow-counter-clockwise"), "Rescanner"],
+            )
+          : null,
+        element(
+          "button",
+          {
+            class: "bouton",
+            type: "button",
+            onclick: () => {
+              const type = selecteurType.value;
+              ouvrirChoix({
+                titreInitial: form.querySelector('[name="titre"]').value.trim(),
+                propositions: [],
+                categorie: categoriePourType(type),
+                chercherAussitot: true,
+                surChoix: remplir,
+              });
+            },
+          },
+          [icone("text-aa"), "Chercher par titre"],
+        ),
+      ]),
+    ]);
+  };
+
   return element("div", { class: "formulaire-item" }, [
     element("div", { class: "colonne-jaquette" }, [actions, jaquette.noeud]),
 
@@ -707,12 +772,12 @@ function formulaire(
             ouvrirChoix({
               titreInitial: form.querySelector('[name="titre"]').value.trim(),
               propositions: [],
-              categorie:
-                familleDe(type) === "papier" ? "livre" : type === "serie" ? "serie" : "film",
+              categorie: categoriePourType(type),
+              chercherAussitot: true,
               surChoix: remplir,
             });
           })
-        : null,
+        : blocRescan(),
       form,
     ]),
   ]);
