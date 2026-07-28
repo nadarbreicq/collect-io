@@ -71,9 +71,41 @@ export async function chercher(titre, { categorie = "film", anneeIndice = null }
 }
 
 /** Fiche complete, avec le casting et les genres. */
+/**
+ * Choisit la meilleure bande-annonce parmi les videos d'une fiche TMDB.
+ *
+ * TMDB renvoie pele-mele des bandes-annonces, des extraits, des making-of et
+ * des featurettes, dans plusieurs langues. On privilegie une bande-annonce
+ * francaise, puis n'importe quelle bande-annonce, puis a defaut un teaser :
+ * mieux vaut un teaser que rien, mais jamais un making-of a la place.
+ *
+ * Seul YouTube est retenu : c'est la seule plateforme dont une adresse se
+ * construit de facon fiable a partir de la cle.
+ */
+function bandeAnnonce(videos) {
+  const candidates = (videos ?? []).filter((video) => video.site === "YouTube" && video.key);
+  if (candidates.length === 0) return null;
+
+  const note = (video) => {
+    const type = video.type === "Trailer" ? 0 : video.type === "Teaser" ? 1 : 2;
+    const langue = video.iso_639_1 === "fr" ? 0 : 1;
+    // Le drapeau "officiel" departage deux bandes-annonces de meme rang.
+    return type * 10 + langue * 2 + (video.official ? 0 : 1);
+  };
+
+  const meilleure = candidates.sort((a, b) => note(a) - note(b))[0];
+  // Au-dela du teaser, ce sont des extraits et des making-of : sans interet ici.
+  if (meilleure.type !== "Trailer" && meilleure.type !== "Teaser") return null;
+
+  return `https://www.youtube.com/watch?v=${meilleure.key}`;
+}
+
 export async function detailler(tmdbId, categorie = "film") {
   const chemin = categorie === "serie" ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
-  const donnees = await appeler(chemin, { append_to_response: "credits" });
+  const donnees = await appeler(chemin, {
+    append_to_response: "credits,videos",
+    include_video_language: "fr,en,null",
+  });
   if (!donnees) return null;
 
   const equipe = donnees.credits?.crew ?? [];
@@ -106,6 +138,7 @@ export async function detailler(tmdbId, categorie = "film") {
 
   return {
     tmdb_id: donnees.id,
+    bande_annonce: bandeAnnonce(donnees.videos?.results),
     titre: donnees.title ?? donnees.name,
     titre_original: donnees.original_title ?? donnees.original_name,
     annee: annee(donnees.release_date ?? donnees.first_air_date),
