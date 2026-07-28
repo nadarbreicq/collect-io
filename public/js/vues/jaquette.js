@@ -39,7 +39,7 @@ export function editeurJaquette(item = {}, { contexte = null } = {}) {
   // d'evenement de collage.
   const zoneApercu = element("div", {
     class: "fiche-jaquette",
-    style: "max-width:150px;cursor:pointer",
+    style: "cursor:pointer",
     tabIndex: 0,
     title: "Glissez une image ici, ou cliquez puis collez avec Ctrl+V",
   });
@@ -167,11 +167,13 @@ export function editeurJaquette(item = {}, { contexte = null } = {}) {
 
   rendreApercu();
 
-  const noeud = element("div", { class: "champ-large" }, [
-    element("label", { texte: "Jaquette" }),
-    element("div", { class: "rangee", style: "align-items:flex-start;gap:1rem" }, [
+  // Colonne etroite : l'apercu occupe toute la largeur disponible, les moyens
+  // d'obtenir une image s'empilent dessous. La disposition en rangee supposait
+  // une largeur de formulaire entier, qu'on n'a plus ici.
+  const noeud = element("div", { class: "editeur-jaquette" }, [
+    element("div", {}, [
       zoneApercu,
-      element("div", { style: "flex:1;min-width:12rem" }, [
+      element("div", { class: "moyens-jaquette" }, [
         // La photo est mise en premier : c'est le seul chemin qui garantisse la
         // jaquette de l'edition reellement possedee, ce qu'aucune base ne peut
         // promettre. Sur les BD et mangas francais, c'est souvent le plus rapide

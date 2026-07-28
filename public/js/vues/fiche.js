@@ -8,10 +8,13 @@ import {
   SUPPORTS,
   TYPES,
   ROLES,
+  adresseJaquette,
+  dateLisible,
   element,
-  estLu,
   familleDe,
   fermerFenetre,
+  icone,
+  initiales,
   jaquetteDe,
   libelleBasculeVu,
   libelleRole,
@@ -22,6 +25,7 @@ import {
   ouvrirFenetre,
   resumerSupports,
 } from "../ui.js";
+import { filtrerSur } from "./bibliotheque.js";
 
 function champ(nom, libelle, valeur, options = {}) {
   const commun = { name: nom, value: valeur ?? "" };
@@ -55,7 +59,11 @@ function champ(nom, libelle, valeur, options = {}) {
   return element(
     "div",
     {
-      class: options.large ? "champ-large" : "",
+      // `champ` porte la mise en forme (libelle au-dessus, saisie en dessous,
+      // largeur pleine) ; `champ-large` ne fait qu'occuper toute la rangee de
+      // la grille. Omettre le premier laissait les saisies a leur largeur
+      // intrinseque, ou elles chevauchaient les libelles.
+      class: options.large ? "champ champ-large" : "champ",
       // Marque les champs qui ne valent que pour une famille de supports. Le
       // formulaire en masque les autres selon le type choisi.
       ...(options.pertinence ? { "data-pertinence": options.pertinence } : {}),
@@ -66,10 +74,10 @@ function champ(nom, libelle, valeur, options = {}) {
 
 /** Un support et sa quantite, ligne modifiable. */
 function ligneSupport(entree = { support: "bluray", quantite: 1 }) {
-  const ligne = element("div", { class: "rangee", style: "gap:.4rem" }, [
+  const ligne = element("div", { class: "ligne-support" }, [
     element(
       "select",
-      { class: "support-nom", style: "width:auto" },
+      { class: "support-nom" },
       Object.entries(SUPPORTS).map(([cle, texte]) =>
         element("option", { value: cle, texte, selected: entree.support === cle }),
       ),
@@ -79,14 +87,18 @@ function ligneSupport(entree = { support: "bluray", quantite: 1 }) {
       type: "number",
       min: "1",
       value: entree.quantite ?? 1,
-      style: "width:5rem",
     }),
-    element("button", {
-      type: "button",
-      class: "discret",
-      texte: "Retirer",
-      onclick: () => ligne.remove(),
-    }),
+    element(
+      "button",
+      {
+        type: "button",
+        class: "bouton petit",
+        "aria-label": "Retirer ce support",
+        title: "Retirer ce support",
+        onclick: () => ligne.remove(),
+      },
+      [icone("minus", { taille: 12 })],
+    ),
   ]);
   return ligne;
 }
@@ -156,9 +168,11 @@ function blocScan(surResultat, surRechercheTitre) {
   setTimeout(() => champCode.focus(), 60);
 
   return element("div", { class: "carte champ-large", style: "margin-bottom:.25rem" }, [
-    element("label", { texte: "Remplissage automatique" }),
-    element("div", { class: "rangee", style: "gap:.5rem" }, [
-      element("div", { style: "flex:1" }, [champCode]),
+    element("div", { class: "etiquette-champ", texte: "Remplissage automatique" }),
+    element("div", { class: "rangee", style: "gap:8px;margin-top:7px;flex-wrap:nowrap" }, [
+      // `champ` porte la largeur pleine de la saisie ; un simple flex:1 sur
+      // l'enveloppe ne suffit pas, l'input garderait sa taille par defaut.
+      element("div", { class: "champ", style: "flex:1 1 auto" }, [champCode]),
       bouton,
       // Le code-barres reste l'entree privilegiee, mais il echoue sur les
       // editions absentes du depot legal : la recherche par titre doit etre a
@@ -199,6 +213,52 @@ function formulaire(
     ),
   );
 
+  // --- Integrale -----------------------------------------------------------
+  //
+  // Un seul objet physique peut couvrir plusieurs tomes. Le champ `tome` porte
+  // alors le premier, `tome_fin` le dernier, et le suivi des manques compte
+  // tout l'intervalle comme possede. La case est le seul moyen de distinguer
+  // "je n'ai pas rempli la fin" de "cet objet ne couvre qu'un tome".
+  const AIDE_INTEGRALE =
+    "Un volume qui regroupe plusieurs tomes en un seul objet physique. " +
+    "Renseignez le premier et le dernier : le suivi des manques considerera " +
+    "tout l'intervalle comme possede. Trois integrales couvrant 1-5, 6-7 et 8-9 " +
+    "completent ainsi une collection de neuf tomes sans creer neuf fiches.";
+
+  const caseIntegrale = element("input", {
+    type: "checkbox",
+    name: "est_integrale",
+    checked: Boolean(item.tome_fin),
+  });
+
+  const champTomeFin = champ("tome_fin", "Dernier tome", item.tome_fin, {
+    type: "number",
+    min: 1,
+  });
+
+  const blocIntegrale = element("div", { class: "champ" }, [
+    element("label", { texte: "Integrale" }),
+    element("label", { class: "case-a-cocher", title: AIDE_INTEGRALE }, [
+      caseIntegrale,
+      "Couvre plusieurs tomes",
+      icone("info", { taille: 14 }),
+    ]),
+    element("p", { class: "compteur aide-integrale", hidden: true, texte: AIDE_INTEGRALE }),
+  ]);
+
+  const majIntegrale = () => {
+    const integrale = caseIntegrale.checked;
+    champTomeFin.hidden = !integrale;
+    blocIntegrale.querySelector(".aide-integrale").hidden = !integrale;
+
+    // "Tome" devient "Premier tome" : sur une integrale, le champ ne designe
+    // plus l'objet mais la borne basse de ce qu'il couvre.
+    const rang = libelleTome(selecteurType.value);
+    etiquetteTome.textContent = integrale ? `Premier ${rang.toLowerCase()}` : rang;
+    champTomeFin.querySelector("label").textContent = `Dernier ${rang.toLowerCase()}`;
+  };
+  caseIntegrale.addEventListener("change", majIntegrale);
+
   // Le contexte est lu au moment du clic, pas fige a la construction : le titre
   // et le type peuvent avoir ete corriges entre-temps, et c'est justement ce
   // titre corrige qui ramenera la bonne couverture.
@@ -223,7 +283,6 @@ function formulaire(
   });
 
   const form = element("form", { class: "champs" }, [
-    jaquette.noeud,
     champ("titre", "Titre", item.titre, { large: true }),
     champ("type", "Type", item.type ?? "film", { choix: TYPES, vide: false }),
     champ("annee_oeuvre", "Annee de l'oeuvre", item.annee_oeuvre, {
@@ -245,6 +304,8 @@ function formulaire(
       liste: "series-existantes",
     }),
     champ("tome", libelleTome(item.type), item.tome, { type: "number", min: 1 }),
+    blocIntegrale,
+    champTomeFin,
     champ("duree_min", "Duree (min)", item.duree_min, {
       type: "number",
       min: 1,
@@ -262,32 +323,46 @@ function formulaire(
       choix: { confirme: "Vrai doublon", erreur: "Erreur de saisie" },
     }),
 
-    element("div", { class: "champ-large" }, [
-      element("label", { texte: "Supports" }),
-      zoneSupports,
-      element("button", {
-        type: "button",
-        class: "discret",
-        texte: "+ Ajouter un support",
-        onclick: () => zoneSupports.append(ligneSupport()),
-      }),
-    ]),
+    // Supports et suivi vont par paire, dans deux cartes cote a cote : ce sont
+    // les deux seuls blocs du formulaire qui ne sont pas de simples champs, et
+    // les isoler evite qu'ils se perdent au milieu de la grille.
+    element("div", { class: "champ-large paire-cartes" }, [
+      element("div", { class: "carte" }, [
+        element("div", { class: "etiquette-champ", texte: "Supports" }),
+        zoneSupports,
+        element(
+          "button",
+          {
+            type: "button",
+            class: "bouton petit",
+            style: "margin-top:10px",
+            onclick: () => zoneSupports.append(ligneSupport()),
+          },
+          [icone("plus", { taille: 12 }), "Ajouter un support"],
+        ),
+      ]),
 
-    element("div", { class: "champ-large" }, [
-      element("label", {}, []),
-      element("label", { style: "display:flex;gap:.5rem;align-items:center;font-size:.95rem" }, [
-        element("input", {
-          type: "checkbox",
-          name: "vu",
-          checked: Boolean(item.vu),
-          style: "width:auto",
-        }),
-        "Deja vu ou lu",
+      element("div", { class: "carte" }, [
+        element("div", { class: "etiquette-champ", texte: "Suivi" }),
+        element("label", { class: "case-a-cocher" }, [
+          element("input", { type: "checkbox", name: "vu", checked: Boolean(item.vu) }),
+          "Deja vu ou lu",
+        ]),
+        element("label", { class: "case-a-cocher" }, [
+          element("input", {
+            type: "checkbox",
+            name: "est_coffret",
+            checked: Boolean(item.est_coffret),
+          }),
+          "C'est un coffret",
+        ]),
       ]),
     ]),
 
-    champ("genres", "Genres (separes par des virgules)", (item.genres ?? []).join(", "), {
+    champ("genres", "Genres", (item.genres ?? []).join(", ")),
+    champ("bande_annonce", "Bande-annonce", item.bande_annonce, {
       large: true,
+      pertinence: "video",
     }),
     champ("contenu", "Contenu du coffret", item.contenu, { large: true }),
     champ("resume", "Resume", item.resume, { type: "zone", large: true }),
@@ -309,16 +384,25 @@ function formulaire(
       isbn: donnees.isbn || null,
       serie_nom: donnees.serie_nom?.trim() || null,
       tome: nombre(donnees.tome),
+      // Decocher "Integrale" doit effacer la borne, sinon un ancien intervalle
+      // continuerait a couvrir des tomes que l'objet ne contient plus.
+      tome_fin: form.querySelector(`[name="est_integrale"]`).checked
+        ? nombre(donnees.tome_fin)
+        : null,
       duree_min: nombre(donnees.duree_min),
       nb_pages: nombre(donnees.nb_pages),
       emplacement: donnees.emplacement || null,
       prete_a: donnees.prete_a || null,
       vu: form.querySelector('[name="vu"]').checked ? 1 : 0,
+      // Une case non cochee n'apparait pas dans FormData : on interroge le
+      // noeud, sinon decocher n'enregistrerait jamais le retour a zero.
+      est_coffret: form.querySelector('[name="est_coffret"]').checked ? 1 : 0,
       vu_le: donnees.vu_le || null,
       doublon: donnees.doublon || null,
       contenu: donnees.contenu || null,
       resume: donnees.resume || null,
       notes: donnees.notes || null,
+      bande_annonce: donnees.bande_annonce?.trim() || null,
       genres: donnees.genres
         ? donnees.genres.split(",").map((genre) => genre.trim()).filter(Boolean)
         : [],
@@ -362,12 +446,13 @@ function formulaire(
   };
 
   selecteurType.addEventListener("change", () => {
-    etiquetteTome.textContent = libelleTome(selecteurType.value);
     intervenants.surChangementType();
     appliquerPertinence();
+    majIntegrale();
   });
 
   appliquerPertinence();
+  majIntegrale();
 
   // Les intervenants arrivent des sources de metadonnees, mais doivent aussi
   // pouvoir etre saisis et retires a la main : un code inconnu n'en apporte
@@ -401,6 +486,7 @@ function formulaire(
     mettre("ean", fiche.ean);
     mettre("isbn", fiche.isbn);
     mettre("serie_nom", fiche.serie_nom);
+    mettre("bande_annonce", fiche.bande_annonce);
     mettre("tome", fiche.tome);
     mettre("duree_min", fiche.duree_min);
     mettre("nb_pages", fiche.nb_pages);
@@ -542,38 +628,29 @@ function formulaire(
     }
   };
 
-  return element("div", {}, [
-    element("h2", { style: "margin-top:0", texte: estNouveau ? "Nouvel item" : "Modifier" }),
+  // Barre d'actions collante, en tete du formulaire. Elle etait en bas : sur une
+  // fiche remplie, enregistrer imposait de faire defiler tout l'ecran, et le
+  // bouton le plus utilise etait le plus lointain.
+  const actions = element("div", { class: "barre-actions" }, [
+    element(
+      "button",
+      { class: "bouton valider", type: "button", onclick: () => enregistrer() },
+      [icone("floppy-disk"), "Enregistrer"],
+    ),
     estNouveau
-      ? blocScan(appliquer, () => {
-          const type = selecteurType.value;
-          ouvrirChoix({
-            titreInitial: form.querySelector('[name="titre"]').value.trim(),
-            propositions: [],
-            categorie:
-              familleDe(type) === "papier" ? "livre" : type === "serie" ? "serie" : "film",
-            surChoix: remplir,
-          });
-        })
+      ? element(
+          "button",
+          { class: "bouton", type: "button", onclick: () => enregistrer({ enchainer: true }) },
+          [icone("barcode"), "Enregistrer et scanner le suivant"],
+        )
       : null,
-    form,
-    element("div", { class: "rangee", style: "margin-top:1.25rem" }, [
-      element("button", {
-        class: "principal",
-        texte: "Enregistrer",
-        onclick: () => enregistrer(),
-      }),
-      estNouveau
-        ? element("button", {
-            texte: "Enregistrer et scanner le suivant",
-            onclick: () => enregistrer({ enchainer: true }),
-          })
-        : null,
-      element("button", { texte: "Annuler", onclick: () => surFin() }),
-      !estNouveau
-        ? element("button", {
-            class: "danger pousse",
-            texte: "Supprimer",
+    element("button", { class: "bouton neutre", type: "button", texte: "Annuler", onclick: () => surFin() }),
+    !estNouveau
+      ? element(
+          "button",
+          {
+            class: "bouton supprimer pousse",
+            type: "button",
             onclick: async () => {
               if (!confirm(`Supprimer definitivement "${item.titre}" ?`)) return;
               await api.supprimerItem(item.id);
@@ -581,129 +658,242 @@ function formulaire(
               surEnregistrement?.(null);
               surFin();
             },
+          },
+          [icone("minus"), "Supprimer"],
+        )
+      : null,
+  ]);
+
+  // Deux colonnes : la jaquette a gauche, tout le reste a droite. La jaquette
+  // est le seul element de largeur fixe du formulaire, et la sortir du flux des
+  // champs evite qu'elle etire la grille ou se retrouve coincee au milieu.
+  return element("div", { class: "formulaire-item" }, [
+    element("div", { class: "colonne-jaquette" }, [actions, jaquette.noeud]),
+
+    element("div", { style: "min-width:0" }, [
+      estNouveau
+        ? blocScan(appliquer, () => {
+            const type = selecteurType.value;
+            ouvrirChoix({
+              titreInitial: form.querySelector('[name="titre"]').value.trim(),
+              propositions: [],
+              categorie:
+                familleDe(type) === "papier" ? "livre" : type === "serie" ? "serie" : "film",
+              surChoix: remplir,
+            });
           })
         : null,
+      form,
     ]),
   ]);
 }
 
 /** Vue de consultation, avec un bouton vers l'edition. */
+/**
+ * Fiche d'un objet, en modale.
+ *
+ * La jaquette apparait deux fois : floutee et agrandie en bandeau, nette dans
+ * la colonne de gauche. Le bandeau donne sa couleur a la fiche sans qu'aucune
+ * teinte soit codee en dur, et remonter la jaquette nette dedans ancre l'objet
+ * au lieu de le poser sur un fond neutre.
+ */
 function consultation(item, options) {
+  const source = item.a_jaquette ? adresseJaquette(item) : null;
+
   const info = (libelle, valeur) =>
-    valeur ? [element("dt", { texte: libelle }), element("dd", { texte: valeur })] : [];
+    valeur
+      ? element("div", {}, [
+          element("div", { class: "etiquette-champ", texte: libelle }),
+          element("div", { class: "valeur", texte: String(valeur) }),
+        ])
+      : null;
 
   const parRole = {};
   for (const personne of item.intervenants ?? []) {
     (parRole[personne.role] ??= []).push(personne);
   }
 
+  const rouvrir = (modifie) => ouvrirFenetre(consultation(modifie, options));
+
+  const basculerVu = async () => {
+    const modifie = await api.modifierItem(item.id, {
+      vu: item.vu ? 0 : 1,
+      vu_le: item.vu ? null : new Date().toISOString().slice(0, 10),
+    });
+    options.surEnregistrement?.(modifie);
+    rouvrir(modifie);
+  };
+
+  const basculerPret = async () => {
+    if (item.prete_a) {
+      const modifie = await api.modifierItem(item.id, { prete_a: null });
+      notifier(`« ${item.titre} » est de retour.`, "succes");
+      options.surEnregistrement?.(modifie);
+      rouvrir(modifie);
+      return;
+    }
+    const qui = prompt("Prete a qui ?");
+    if (!qui?.trim()) return;
+    const modifie = await api.modifierItem(item.id, { prete_a: qui.trim() });
+    notifier(`« ${item.titre} » est note chez ${qui.trim()}.`, "succes");
+    options.surEnregistrement?.(modifie);
+    rouvrir(modifie);
+  };
+
   return element("div", {}, [
-    element("div", { class: "fiche" }, [
-      jaquetteDe(item, "fiche-jaquette"),
+    element("div", { class: "fiche-bandeau" }, [
+      source ? element("img", { src: source, alt: "" }) : null,
+    ]),
+
+    element("div", { class: "fiche-corps" }, [
+      element("div", { class: "fiche-colonne" }, [
+        element("div", { class: "fiche-jaquette" }, [
+          source
+            ? element("img", { src: source, alt: "" })
+            : element("div", { class: "jaquette-absente", texte: item.titre }),
+        ]),
+        element("div", { class: "fiche-actions" }, [
+          element(
+            "button",
+            { class: "bouton principal", type: "button", onclick: basculerVu },
+            [icone(item.vu ? "arrow-counter-clockwise" : "check-circle"), libelleBasculeVu(item.type, item.vu)],
+          ),
+          // La bande-annonce ouvre un onglet : `noopener` empeche la page
+          // ouverte d'acceder a celle-ci par `window.opener`.
+          item.bande_annonce
+            ? element(
+                "a",
+                {
+                  class: "bouton",
+                  href: item.bande_annonce,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                },
+                [icone("film-slate"), "Bande-annonce"],
+              )
+            : null,
+          element("div", { class: "paire" }, [
+            element(
+              "button",
+              {
+                class: "bouton",
+                type: "button",
+                onclick: () => ouvrirFenetre(formulaire(item, options)),
+              },
+              [icone("pencil-simple"), "Modifier"],
+            ),
+            element("button", { class: "bouton", type: "button", onclick: basculerPret }, [
+              icone("hand-arrow-up"),
+              item.prete_a ? "Retour" : "Preter",
+            ]),
+          ]),
+        ]),
+      ]),
+
       element("div", {}, [
-        element("h2", { style: "margin:0", texte: item.titre }),
+        element("h2", { class: "fiche-titre", texte: item.titre }),
+        element("p", {
+          class: "fiche-chapeau",
+          texte: [item.annee_oeuvre, item.editeur, item.emplacement].filter(Boolean).join(" - "),
+        }),
         item.titre_original && item.titre_original !== item.titre
-          ? element("p", { class: "sous-titre", style: "margin:.2rem 0 0", texte: item.titre_original })
+          ? element("p", { class: "compteur", style: "margin-top:4px", texte: item.titre_original })
           : null,
 
-        element("div", { class: "rangee", style: "margin:.75rem 0" }, [
-          element("span", { class: "etiquette accent", texte: libelleType(item.type) }),
+        element("div", { class: "rangee", style: "margin:14px 0" }, [
+          element("span", { class: "past accent", texte: libelleType(item.type) }),
           item.supports?.length
-            ? element("span", { class: "etiquette", texte: resumerSupports(item.supports) })
+            ? element("span", { class: "past", texte: resumerSupports(item.supports) })
             : null,
           item.vu
-            ? element("span", { class: "etiquette succes", texte: libelleVu(item.type) })
+            ? element("span", { class: "past ok" }, [icone("check"), libelleVu(item.type)])
             : null,
           item.prete_a
-            ? element("span", { class: "etiquette alerte", texte: `Prete a ${item.prete_a}` })
+            ? element("span", { class: "past warn" }, [icone("hand-arrow-up"), `Chez ${item.prete_a}`])
             : null,
           item.doublon
-            ? element("span", {
-                class: "etiquette erreur",
-                texte: item.doublon === "confirme" ? "Doublon assume" : "Erreur de saisie",
-              })
+            ? element("span", { class: "past warn" }, [
+                icone("copy"),
+                item.doublon === "confirme" ? "Doublon assume" : "Erreur de saisie",
+              ])
             : null,
         ]),
 
-        item.resume ? element("p", { texte: item.resume }) : null,
+        item.resume ? element("p", { style: "font-size:13.5px", texte: item.resume }) : null,
 
-        element("dl", {}, [
-          info("Annee", item.annee_oeuvre),
-          info("Edition", item.annee_edition !== item.annee_oeuvre ? item.annee_edition : null),
-          // La collection est cliquable : depuis un tome, on veut voir la
-          // serie entiere et ce qu'il y manque.
-          item.serie
-            ? [
-                element("dt", { texte: "Collection" }),
-                element("dd", {}, [
-                  element("a", {
-                    href: `#/serie/${item.serie.id}`,
-                    texte: item.serie.nom,
-                    onclick: fermerFenetre,
-                  }),
+        element("hr", { class: "filet" }),
+
+        element(
+          "div",
+          { class: "fiche-infos" },
+          [
+            info("Edition", item.annee_edition !== item.annee_oeuvre ? item.annee_edition : null),
+            info("Editeur", item.editeur),
+            info("Duree", item.duree_min ? `${item.duree_min} min` : null),
+            info("Pages", item.nb_pages),
+            info("Genres", (item.genres ?? []).join(", ")),
+            info("Emplacement", item.emplacement),
+            info(`${libelleVu(item.type)} le`, dateLisible(item.vu_le)),
+            info("Code-barres", item.ean || item.isbn),
+            info("Contenu", item.contenu),
+            info("Notes", item.notes),
+          ].filter(Boolean),
+        ),
+
+        // La collection est cliquable : depuis un tome, on veut voir la serie
+        // entiere et reperer ce qu'il y manque.
+        item.serie
+          ? element("div", { style: "margin-top:16px" }, [
+              element("div", { class: "etiquette-champ", texte: "Collection" }),
+              element(
+                "a",
+                {
+                  class: "bouton petit",
+                  style: "margin-top:6px",
+                  href: `#/serie/${item.serie.id}`,
+                  onclick: fermerFenetre,
+                },
+                [
+                  icone("stack"),
                   item.tome
-                    ? ` - ${libelleTome(item.type).toLowerCase()} ${item.tome}`
-                    : "",
-                ]),
-              ]
-            : [],
-          info("Editeur", item.editeur),
-          info("Duree", item.duree_min ? `${item.duree_min} min` : null),
-          info("Pages", item.nb_pages),
-          info("Genres", (item.genres ?? []).join(", ")),
-          info("Emplacement", item.emplacement),
-          info(`${libelleVu(item.type)} le`, item.vu_le),
-          info("Code-barres", item.ean || item.isbn),
-          info("Contenu", item.contenu),
-          info("Notes", item.notes),
-        ].flat()),
+                    ? `${item.serie.nom} - ${libelleTome(item.type).toLowerCase()} ${item.tome}`
+                    : item.serie.nom,
+                ],
+              ),
+            ])
+          : null,
 
         ...Object.entries(parRole).map(([role, gens]) =>
-          element("div", { style: "margin-top:.75rem" }, [
-            element("label", { texte: libelleRole(role) }),
+          element("div", { style: "margin-top:16px" }, [
+            element("div", { class: "etiquette-champ", texte: libelleRole(role) }),
             element(
               "div",
-              { class: "distribution" },
+              { class: "rangee", style: "margin-top:7px;gap:7px" },
               gens.map((personne) =>
-                element("a", {
-                  class: "etiquette",
-                  href: `#/personne/${personne.id}`,
-                  texte: personne.personnage
-                    ? `${personne.nom} (${personne.personnage})`
-                    : personne.nom,
-                  onclick: fermerFenetre,
-                }),
+                element(
+                  "button",
+                  {
+                    class: "personne-puce",
+                    type: "button",
+                    title: `Voir tout ce qui est credite a ${personne.nom}`,
+                    onclick: () => {
+                      fermerFenetre();
+                      filtrerSur("personne_id", personne.id, personne.nom);
+                    },
+                  },
+                  [
+                    element("span", { class: "avatar", texte: initiales(personne.nom) }),
+                    personne.personnage ? `${personne.nom} (${personne.personnage})` : personne.nom,
+                  ],
+                ),
               ),
             ),
           ]),
         ),
       ]),
     ]),
-
-    element("div", { class: "rangee", style: "margin-top:1.5rem" }, [
-      element("button", {
-        class: "principal",
-        texte: "Modifier",
-        onclick: () => ouvrirFenetre(formulaire(item, options)),
-      }),
-      element("button", {
-        texte: libelleBasculeVu(item.type, item.vu),
-        onclick: async () => {
-          const modifie = await api.modifierItem(item.id, {
-            vu: item.vu ? 0 : 1,
-            vu_le: item.vu ? null : new Date().toISOString().slice(0, 10),
-          });
-          const participe = estLu(item.type) ? "lu" : "vu";
-          notifier(`Marque comme ${modifie.vu ? "" : "non "}${participe}.`, "succes");
-          options.surEnregistrement?.(modifie);
-          ouvrirFenetre(consultation(modifie, options));
-        },
-      }),
-      element("button", { texte: "Fermer", class: "pousse", onclick: fermerFenetre }),
-    ]),
   ]);
 }
-
 export async function ouvrirFiche(id, options = {}) {
   try {
     const item = await api.item(id);

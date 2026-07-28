@@ -43,16 +43,69 @@ export function vider(noeud) {
   return noeud;
 }
 
-/** Message temporaire en bas de l'ecran. */
+/**
+ * Icone du sprite Phosphor.
+ *
+ * Le sprite est injecte dans le document au demarrage, donc la reference est
+ * toujours interne (`#ph-...`). Passer par `createElementNS` est obligatoire :
+ * un `<svg>` cree avec `createElement` recoit l'espace de noms HTML et le
+ * navigateur ne le dessine pas.
+ */
+export function icone(nom, { taille = null, classe = "ico" } = {}) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", classe);
+  svg.setAttribute("aria-hidden", "true");
+  if (taille) svg.style.fontSize = typeof taille === "number" ? `${taille}px` : taille;
+
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", `#ph-${nom}`);
+  svg.append(use);
+  return svg;
+}
+
+/** "Camille Vasseur" donne "CV" ; un nom d'un seul mot donne ses deux lettres. */
+export function initiales(nom) {
+  const mots = String(nom ?? "").trim().split(/\s+/).filter(Boolean);
+  if (mots.length === 0) return "?";
+  if (mots.length === 1) return mots[0].slice(0, 2).toUpperCase();
+  return (mots[0][0] + mots[mots.length - 1][0]).toUpperCase();
+}
+
+// --- Bandeau de confirmation -----------------------------------------------
+
+let bandeauCourant = null;
+
+/**
+ * Bandeau centre en bas de l'ecran.
+ *
+ * Reserve aux actions dont l'effet ne se voit pas a l'ecran : basculer un etat
+ * deja visible sur la vignette n'a pas besoin d'etre annonce. Un seul bandeau a
+ * la fois, sans quoi une suite d'actions rapides empile des messages qui se
+ * masquent les uns les autres.
+ */
 export function notifier(message, genre = "") {
-  const boite = element("div", { class: `notification ${genre}`, texte: message });
+  bandeauCourant?.remove();
+
+  const boite = element("div", { class: `bandeau ${genre}` }, [
+    icone(genre === "erreur" ? "warning" : "info"),
+    element("span", { texte: message }),
+    element(
+      "button",
+      { type: "button", "aria-label": "Fermer", onclick: () => boite.remove() },
+      [icone("x")],
+    ),
+  ]);
+
+  bandeauCourant = boite;
   $("#notifications").append(boite);
 
   setTimeout(() => {
-    boite.style.opacity = "0";
+    if (!boite.isConnected) return;
     boite.style.transition = "opacity .3s";
+    boite.style.opacity = "0";
     setTimeout(() => boite.remove(), 300);
-  }, 4000);
+  }, 3600);
 }
 
 // --- Fenetre modale --------------------------------------------------------
@@ -116,8 +169,38 @@ export function aLaFermeture(rappel) {
 document.addEventListener("click", (evenement) => {
   if (evenement.target.closest("[data-fermer]")) fermerFenetre();
 });
+
+const FOCUSABLES =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 document.addEventListener("keydown", (evenement) => {
-  if (evenement.key === "Escape" && !$("#fenetre").hidden) fermerFenetre();
+  const fenetre = $("#fenetre");
+  if (fenetre.hidden) return;
+
+  if (evenement.key === "Escape") {
+    fermerFenetre();
+    return;
+  }
+
+  // Piege a focus : sans lui, la tabulation sort de la modale et parcourt la
+  // page du dessous, que le voile rend pourtant inaccessible a la souris.
+  if (evenement.key !== "Tab") return;
+
+  const cibles = [...fenetre.querySelectorAll(FOCUSABLES)].filter(
+    (noeud) => noeud.offsetParent !== null,
+  );
+  if (cibles.length === 0) return;
+
+  const premier = cibles[0];
+  const dernier = cibles[cibles.length - 1];
+
+  if (evenement.shiftKey && document.activeElement === premier) {
+    evenement.preventDefault();
+    dernier.focus();
+  } else if (!evenement.shiftKey && document.activeElement === dernier) {
+    evenement.preventDefault();
+    premier.focus();
+  }
 });
 
 // --- Libelles --------------------------------------------------------------
@@ -169,9 +252,16 @@ export function libelleBasculeVu(type, vu) {
 /** "Saison" ou "Tome", selon le type. */
 export const libelleTome = (type) => (typeOu(type, {}).unite === "saison" ? "Saison" : "Tome");
 
-/** Forme abregee, pour les vignettes : "S. 3" ou "T. 12". */
-export const abregeTome = (type, numero) =>
-  `${typeOu(type, {}).unite === "saison" ? "S" : "T"}. ${numero}`;
+/**
+ * Forme abregee, pour les vignettes : "S. 3", "T. 12", ou "T. 4-6".
+ *
+ * Une integrale couvre un intervalle : afficher son seul premier tome laisserait
+ * croire qu'on ne possede que celui-la.
+ */
+export const abregeTome = (type, numero, fin = null) => {
+  const lettre = typeOu(type, {}).unite === "saison" ? "S" : "T";
+  return fin && fin > numero ? `${lettre}. ${numero}-${fin}` : `${lettre}. ${numero}`;
+};
 
 /** "video", "papier" ou "autre" : decide des champs pertinents dans la fiche. */
 export const familleDe = (type) => typeOu(type, {}).famille ?? "video";
@@ -237,18 +327,118 @@ export function adresseJaquette(item) {
   return `/api/items/${item.id}/jaquette${version ? `?v=${encodeURIComponent(version)}` : ""}`;
 }
 
-/** Vignette d'un item, ou espace de remplacement quand la jaquette manque. */
-export function jaquetteDe(item, classe = "vignette-image") {
+/**
+ * Le boitier d'un item : la jaquette et les pastilles d'etat qui s'y posent.
+ *
+ * Les trois pastilles occupent des coins differents et peuvent coexister : un
+ * tome prete et deja lu porte les trois.
+ */
+export function jaquetteDe(item, classe = "jaquette") {
   return element("div", { class: classe }, [
     item.a_jaquette
       ? element("img", { src: adresseJaquette(item), alt: "", loading: "lazy" })
-      : element("div", { class: "vignette-absente", texte: item.titre ?? "Sans jaquette" }),
+      : element("div", { class: "jaquette-absente", texte: item.titre ?? "Sans jaquette" }),
     item.prete_a
-      ? element("span", { class: "pastille prete", texte: "Prete" })
-      : item.vu
-        ? element("span", { class: "pastille vu", texte: libelleVu(item.type) })
-        : null,
+      ? element("span", { class: "past-prete", title: `Prete a ${item.prete_a}` }, [
+          icone("hand-arrow-up", { taille: 12 }),
+          item.prete_a,
+        ])
+      : null,
+    item.vu ? element("span", { class: "past-vu", title: libelleVu(item.type) }, [icone("check")]) : null,
+    item.tome
+      ? element("span", {
+          class: "past-tome",
+          texte: abregeTome(item.type, item.tome, item.tome_fin),
+        })
+      : null,
   ]);
+}
+
+/**
+ * Vignette complete : boitier, reflet, titre et meta.
+ *
+ * Le reflet est une seconde copie de l'image retournee et estompee. Il n'est
+ * dessine qu'en mode etagere : en grille, les vignettes sont trop rapprochees
+ * pour qu'il se lise autrement que comme du bruit.
+ */
+export function vignetteItem(item, { surClic, reflet = true, montrerTome = false } = {}) {
+  const source = item.a_jaquette ? adresseJaquette(item) : null;
+
+  return element(
+    "button",
+    {
+      class: "vignette",
+      type: "button",
+      title: [item.titre, item.annee_oeuvre, item.editeur].filter(Boolean).join(" - "),
+      onclick: surClic,
+    },
+    [
+      jaquetteDe(item),
+      reflet && source
+        ? element("div", { class: "reflet" }, [element("img", { src: source, alt: "" })])
+        : reflet
+          ? element("div", { class: "reflet" })
+          : null,
+      element("span", { class: "vignette-legende" }, [
+        // Dans une collection, le rang prime sur le titre : on cherche le tome 7,
+        // pas "Contre-attaque". Il passe donc au-dessus, en accent.
+        montrerTome && item.tome
+          ? element("span", {
+              class: "vignette-rang",
+              texte: item.tome_fin && item.tome_fin > item.tome
+                ? `${libelleTome(item.type)}s ${item.tome} a ${item.tome_fin}`
+                : `${libelleTome(item.type)} ${item.tome}`,
+            })
+          : null,
+        element("span", { class: "vignette-titre", texte: item.titre }),
+        element("span", {
+          class: "vignette-meta",
+          texte: [item.annee_oeuvre, resumerSupports(item.supports) || libelleType(item.type)]
+            .filter(Boolean)
+            .join(" - "),
+        }),
+      ]),
+    ],
+  );
+}
+
+/** Tri par rang, les objets sans numero rejetes a la fin, puis par titre. */
+export function parTome(a, b) {
+  if (a.tome && b.tome && a.tome !== b.tome) return a.tome - b.tome;
+  if (a.tome && !b.tome) return -1;
+  if (!a.tome && b.tome) return 1;
+  return String(a.titre ?? "").localeCompare(String(b.titre ?? ""), "fr");
+}
+
+// --- Theme -----------------------------------------------------------------
+
+const CLE_THEME = "collectio-theme";
+
+/**
+ * Applique un theme et le retient.
+ *
+ * "auto" ne fige rien : c'est la requete media de la feuille de styles qui
+ * tranche, et l'interface suit alors le bureau en direct, sans rechargement.
+ */
+export function appliquerTheme(theme) {
+  const choisi = ["auto", "clair", "sombre"].includes(theme) ? theme : "auto";
+  document.documentElement.dataset.theme = choisi;
+  try {
+    localStorage.setItem(CLE_THEME, choisi);
+  } catch {
+    // Navigation privee ou stockage refuse : le theme vaut pour la session.
+  }
+  for (const bouton of document.querySelectorAll("[data-theme-choix]")) {
+    bouton.setAttribute("aria-pressed", String(bouton.dataset.themeChoix === choisi));
+  }
+}
+
+export function themeRetenu() {
+  try {
+    return localStorage.getItem(CLE_THEME) ?? "auto";
+  } catch {
+    return "auto";
+  }
 }
 
 export function messageVide(titre, detail) {

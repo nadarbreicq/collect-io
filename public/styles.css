@@ -1,40 +1,183 @@
-/* CollectIO - feuille de style unique.
-   Les couleurs sont declarees en variables, avec une variante sombre pilotee
-   par le reglage du systeme : aucun bouton a cliquer, l'interface suit le
-   theme du bureau. */
+/* CollectIO - feuille de styles.
+ *
+ * Systeme de design Nocturne. Les valeurs de couleur, d'ombre et de mesure
+ * viennent du handoff : elles ne se decident pas ici.
+ *
+ * Plan du fichier :
+ *   1. Polices embarquees
+ *   2. Tokens (sombre par defaut, clair en surcharge)
+ *   3. Base et primitives
+ *   4. Coque : en-tete, rail, barre d'onglets
+ *   5. Jaquettes, etagere, grille
+ *   6. Cartes, pastilles, boutons, champs
+ *   7. Modale et bandeau
+ *   8. Ecrans particuliers
+ *   9. Responsive
+ */
+
+/* --------------------------------------------------------------------------
+ * 1. Polices
+ *
+ * Inter est servie depuis le dossier public, jamais depuis Google Fonts :
+ * l'application doit fonctionner sans acces reseau, et aucune requete ne doit
+ * partir vers un tiers a l'ouverture d'une page. Sous-ensemble latin
+ * uniquement, trois graisses, 24 Kio chacune.
+ * ----------------------------------------------------------------------- */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/polices/inter-latin-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/polices/inter-latin-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/polices/inter-latin-600.woff2") format("woff2");
+}
+
+/* --------------------------------------------------------------------------
+ * 2. Tokens
+ * ----------------------------------------------------------------------- */
 
 :root {
-  --fond: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #eef0f4;
-  --bordure: #d9dde4;
-  --texte: #1c2128;
-  --texte-doux: #66707d;
-  --accent: #4c6ef5;
-  --accent-doux: #e7ecfd;
-  --succes: #2f9e5f;
-  --alerte: #c9721a;
-  --erreur: #d3453f;
-  --ombre: 0 1px 2px rgba(20, 25, 35, 0.06), 0 4px 14px rgba(20, 25, 35, 0.07);
-  --rayon: 10px;
+  --app-bg: #161826;
+  --app-ground: #12141f;
+  --app-panel: #1c1e2b;
+  --app-panel-2: #232532;
+  --app-line: #31343f;
+  --app-line-soft: #282b36;
+  --app-text: #e9e9ed;
+  --app-dim: #9397ab;
+  --app-faint: #75798c;
+  --app-accent: #9184d9;
+  --app-accent-strong: #b5abfc;
+  --app-accent-soft: #2b2741;
+  --app-ok: oklch(0.734 0.115 155);
+  --app-ok-soft: oklch(0.3 0.055 155);
+  --app-warn: oklch(0.76 0.125 72);
+  --app-warn-soft: oklch(0.32 0.06 72);
+  --app-danger: oklch(0.68 0.17 25);
+  --app-danger-soft: oklch(0.31 0.08 25);
+  --app-on-danger: #1a0606;
+
+  --app-shadow: 0 0 0 1px #3f424d, 0 10px 26px rgba(0, 0, 0, 0.55);
+  --app-cover-shadow: 0 10px 18px -8px rgba(0, 0, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5);
+  --app-cover-hover: 0 22px 34px -14px rgba(0, 0, 0, 0.75), 0 0 0 1px var(--app-accent);
+  --app-modal-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 30px 70px rgba(0, 0, 0, 0.6);
+
+  /* Contraste du texte pose SUR un aplat vif. Ces valeurs suivent le theme :
+     en clair, les aplats sont fonces, le texte doit donc s'eclaircir. */
+  --app-on-ok: #04150c;
+  --app-on-warn: #1b1405;
+  --app-tome-bg: rgba(18, 20, 31, 0.72);
+  --app-tome-text: #f3f5fe;
+
+  /* Coque. Redefinis sous 900 px : c'est tout ce qui change. */
+  --shell-cols: 236px minmax(0, 1fr);
+  --rail: flex;
+  --tabbar: none;
+  --main-pad: 26px 30px 70px;
+  --shelf-item: 150px;
+  --cover-w: 134px;
+  --cover-h: 201px;
+  --grille-min: 148px;
+  --fiche-cols: 186px minmax(0, 1fr);
+  --search-max: 520px;
+
+  --shelf-label: 52px;
+  --shelf-mask: 44px;
+  --entete-h: 51px;
+
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fond: #14171c;
-    --surface: #1c2026;
-    --surface-2: #252a32;
-    --bordure: #333a44;
-    --texte: #e7eaee;
-    --texte-doux: #96a0ad;
-    --accent: #7d97fb;
-    --accent-doux: #232c47;
-    --succes: #55c284;
-    --alerte: #e0a256;
-    --erreur: #f0736d;
-    --ombre: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.28);
+/* Theme clair impose explicitement. */
+:root[data-theme="clair"] {
+  --app-bg: #e4e7f5;
+  --app-ground: #dadeef;
+  --app-panel: #f3f5fe;
+  --app-panel-2: #e9ecf9;
+  --app-line: #cfd3e5;
+  --app-line-soft: #dfe3f0;
+  --app-text: #292b31;
+  --app-dim: #75798c;
+  --app-faint: #9397ab;
+  --app-accent: #5d5294;
+  --app-accent-strong: #423a6a;
+  --app-accent-soft: #e7e5fe;
+  --app-ok: oklch(0.5 0.115 155);
+  --app-ok-soft: oklch(0.92 0.045 155);
+  --app-warn: oklch(0.55 0.115 62);
+  --app-warn-soft: oklch(0.93 0.055 72);
+  --app-danger: oklch(0.52 0.19 25);
+  --app-danger-soft: oklch(0.93 0.06 25);
+  --app-on-danger: #fdf2f2;
+
+  --app-shadow: 0 0 0 1px #cfd3e5, 0 10px 22px rgba(41, 43, 49, 0.1);
+  --app-cover-shadow: 0 10px 18px -10px rgba(41, 43, 49, 0.45), 0 2px 4px rgba(41, 43, 49, 0.12);
+  --app-cover-hover: 0 22px 34px -14px rgba(41, 43, 49, 0.4), 0 0 0 1px var(--app-accent);
+  --app-modal-shadow: 0 0 0 1px rgba(41, 43, 49, 0.06), 0 30px 70px rgba(41, 43, 49, 0.22);
+
+  --app-on-ok: #f3f5fe;
+  --app-on-warn: #f3f5fe;
+  --app-tome-bg: rgba(41, 43, 49, 0.72);
+  --app-tome-text: #f3f5fe;
+
+  color-scheme: light;
+}
+
+/* Theme automatique : le systeme d'exploitation tranche. Les memes valeurs,
+   appliquees seulement quand l'utilisateur n'a rien impose. */
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] {
+    --app-bg: #e4e7f5;
+    --app-ground: #dadeef;
+    --app-panel: #f3f5fe;
+    --app-panel-2: #e9ecf9;
+    --app-line: #cfd3e5;
+    --app-line-soft: #dfe3f0;
+    --app-text: #292b31;
+    --app-dim: #75798c;
+    --app-faint: #9397ab;
+    --app-accent: #5d5294;
+    --app-accent-strong: #423a6a;
+    --app-accent-soft: #e7e5fe;
+    --app-ok: oklch(0.5 0.115 155);
+    --app-ok-soft: oklch(0.92 0.045 155);
+    --app-warn: oklch(0.55 0.115 62);
+    --app-warn-soft: oklch(0.93 0.055 72);
+    --app-danger: oklch(0.52 0.19 25);
+    --app-danger-soft: oklch(0.93 0.06 25);
+    --app-on-danger: #fdf2f2;
+
+    --app-shadow: 0 0 0 1px #cfd3e5, 0 10px 22px rgba(41, 43, 49, 0.1);
+    --app-cover-shadow: 0 10px 18px -10px rgba(41, 43, 49, 0.45), 0 2px 4px rgba(41, 43, 49, 0.12);
+    --app-cover-hover: 0 22px 34px -14px rgba(41, 43, 49, 0.4), 0 0 0 1px var(--app-accent);
+    --app-modal-shadow: 0 0 0 1px rgba(41, 43, 49, 0.06), 0 30px 70px rgba(41, 43, 49, 0.22);
+
+    --app-on-ok: #f3f5fe;
+    --app-on-warn: #f3f5fe;
+    --app-tome-bg: rgba(41, 43, 49, 0.72);
+    --app-tome-text: #f3f5fe;
+
+    color-scheme: light;
   }
 }
+
+/* --------------------------------------------------------------------------
+ * 3. Base
+ * ----------------------------------------------------------------------- */
 
 * {
   box-sizing: border-box;
@@ -42,302 +185,1690 @@
 
 body {
   margin: 0;
-  background: var(--fond);
-  color: var(--texte);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 15px;
-  line-height: 1.55;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--app-ground);
+  color: var(--app-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
 }
 
 a {
-  color: var(--accent);
-  text-decoration: none;
-}
-a:hover {
-  text-decoration: underline;
+  color: var(--app-accent-strong);
 }
 
-/* --- Barre superieure ---------------------------------------------------- */
+/* Jamais l'anneau bleu du navigateur : il ignore le theme et se voit mal sur
+   un fond sombre. */
+:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
 
-.barre {
+.tabulaire {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.ico {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: currentColor;
+  vertical-align: -0.125em;
+}
+
+@keyframes apparition {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes fondu {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes remplir {
+  from {
+    width: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 4. Coque
+ * ----------------------------------------------------------------------- */
+
+.coque {
+  display: grid;
+  grid-template-columns: var(--shell-cols);
+  min-height: 100vh;
+}
+
+.entete {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  flex-wrap: wrap;
-  padding: 0.65rem 1.25rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--bordure);
+  gap: 12px;
+  height: var(--entete-h);
+  padding: 0 16px;
+  background: color-mix(in srgb, var(--app-bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--app-line-soft);
 }
 
 .marque {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  font-weight: 650;
-  font-size: 1.05rem;
-  color: var(--texte);
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
   letter-spacing: -0.01em;
-}
-.marque:hover {
+  color: inherit;
   text-decoration: none;
+  flex: none;
 }
 
 .marque-logo {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--accent);
-  position: relative;
-  flex: none;
-}
-.marque-logo::after {
-  content: "";
-  position: absolute;
-  inset: 5px 6px;
-  border-left: 3px solid #fff;
-  border-right: 3px solid rgba(255, 255, 255, 0.6);
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(150deg, var(--app-accent), var(--app-accent-strong));
+  color: #12141f;
+  font-size: 15px;
 }
 
 .recherche {
-  flex: 1 1 260px;
-  min-width: 180px;
-}
-.recherche input {
-  width: 100%;
-}
-
-.navigation {
+  position: relative;
+  flex: 1 1 150px;
+  max-width: var(--search-max);
   display: flex;
-  gap: 0.25rem;
-  flex-wrap: wrap;
-}
-.navigation a {
-  padding: 0.35rem 0.7rem;
-  border-radius: 7px;
-  color: var(--texte-doux);
-  font-weight: 500;
-}
-.navigation a:hover {
-  background: var(--surface-2);
-  text-decoration: none;
-  color: var(--texte);
-}
-.navigation a.actif {
-  background: var(--accent-doux);
-  color: var(--accent);
-}
-
-/* --- Structure ----------------------------------------------------------- */
-
-/* Large, parce que le contenu principal est fait de grilles de jaquettes et
-   non de texte a lire : brider a 1180 pixels laissait deux colonnes de vide sur
-   un ecran courant. Les formulaires, eux, restent dans la fenetre modale et
-   gardent leur largeur confortable. */
-.contenu {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 1.5rem 1.5rem 4rem;
-}
-
-h1 {
-  font-size: 1.5rem;
-  margin: 0 0 0.25rem;
-  letter-spacing: -0.02em;
-}
-h2 {
-  font-size: 1.1rem;
-  margin: 2rem 0 0.75rem;
-}
-.sous-titre {
-  color: var(--texte-doux);
-  margin: 0 0 1.5rem;
-}
-
-.attente,
-.vide {
-  color: var(--texte-doux);
-  padding: 2.5rem 0;
-  text-align: center;
-}
-.vide strong {
-  display: block;
-  color: var(--texte);
-  font-size: 1.05rem;
-  margin-bottom: 0.35rem;
-}
-
-.carte {
-  background: var(--surface);
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon);
-  padding: 1.1rem 1.25rem;
-}
-
-.rangee {
-  display: flex;
-  gap: 0.6rem;
-  flex-wrap: wrap;
   align-items: center;
 }
-.pousse {
+
+.recherche .ico-loupe {
+  position: absolute;
+  left: 11px;
+  color: var(--app-faint);
+  font-size: 15px;
+  pointer-events: none;
+}
+
+.recherche input {
+  width: 100%;
+  height: 34px;
+  padding: 0 36px 0 33px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  font-size: 13px;
+}
+
+.recherche input::placeholder {
+  color: var(--app-faint);
+}
+
+.recherche .raccourci {
+  position: absolute;
+  right: 9px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel);
+  font-size: 11px;
+  color: var(--app-faint);
+  pointer-events: none;
+}
+
+.themes {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  flex: none;
+}
+
+.themes button {
+  width: 30px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--app-faint);
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.themes button:hover {
+  color: var(--app-text);
+}
+
+.themes button[aria-pressed="true"] {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+}
+
+/* Rail gauche */
+
+.rail {
+  display: var(--rail);
+  position: sticky;
+  top: var(--entete-h);
+  height: calc(100vh - var(--entete-h));
+  overflow-y: auto;
+  flex-direction: column;
+  padding: 14px 12px 26px;
+  border-right: 1px solid var(--app-line-soft);
+  background: var(--app-bg);
+}
+
+.rail-groupe {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rail-titre {
+  padding: 0 10px;
+  margin: 4px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--app-faint);
+}
+
+.rail-filet {
+  height: 1px;
+  margin: 14px 0;
+  background: linear-gradient(90deg, transparent, var(--app-line) 12%, var(--app-line) 88%, transparent);
+}
+
+.rail-lien {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--app-dim);
+  font-size: 13.5px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.rail-lien:hover {
+  background: var(--app-panel-2);
+  color: var(--app-text);
+}
+
+.rail-lien[aria-current="true"] {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+}
+
+.rail-lien .ico {
+  font-size: 17px;
+}
+
+.rail-lien .compte {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--app-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-trait {
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--app-accent);
+  flex: none;
+}
+
+/* Barre d'onglets mobile */
+
+.onglets {
+  display: var(--tabbar);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  border-top: 1px solid var(--app-line-soft);
+  background: color-mix(in srgb, var(--app-bg) 92%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.onglets a {
+  flex: 1;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--app-faint);
+  text-decoration: none;
+  font-size: 10px;
+}
+
+.onglets a .ico {
+  font-size: 21px;
+}
+
+.onglets a[aria-current="true"] {
+  color: var(--app-accent-strong);
+}
+
+.contenu {
+  padding: var(--main-pad);
+  min-width: 0;
+  animation: fondu 0.18s ease;
+}
+
+/* --------------------------------------------------------------------------
+ * 5. Jaquettes, etagere, grille
+ * ----------------------------------------------------------------------- */
+
+.tete {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.tete h1 {
+  font-size: clamp(21px, 4.6vw, 27px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.sous-titre {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--app-dim);
+}
+
+.segments {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
   margin-left: auto;
 }
 
-/* --- Formulaires --------------------------------------------------------- */
-
-input,
-select,
-textarea,
-button {
-  font: inherit;
-  color: inherit;
-}
-
-input[type="text"],
-input[type="search"],
-input[type="number"],
-input[type="date"],
-select,
-textarea {
-  width: 100%;
-  padding: 0.45rem 0.65rem;
-  background: var(--fond);
-  border: 1px solid var(--bordure);
+.segments button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: none;
   border-radius: 7px;
-  outline: none;
-}
-input:focus,
-select:focus,
-textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-doux);
-}
-textarea {
-  min-height: 5rem;
-  resize: vertical;
+  background: none;
+  color: var(--app-dim);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
-label {
+/* En theme clair, accent-soft et panel-2 sont trop proches pour que l'etat
+   actif se distingue. Un lisere d'accent tranche sans sortir des jetons. */
+.segments button[aria-pressed="true"] {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 45%, transparent);
+}
+
+.puce-filtre {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  padding: 5px 12px;
+  border: none;
+  border-radius: 20px;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.rayons-defilants {
+  display: none;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 16px;
+}
+
+.rayons-defilants button {
+  flex: none;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel);
+  color: var(--app-dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rayons-defilants button[aria-pressed="true"] {
+  background: var(--app-accent-soft);
+  border-color: transparent;
+  color: var(--app-accent-strong);
+}
+
+.section-etagere {
+  margin-bottom: 30px;
+}
+
+.section-tete {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.section-tete h2 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.section-tete .nombre {
+  font-size: 12px;
+  color: var(--app-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-progression {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--app-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-piste {
+  width: 56px;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--app-panel-2);
+  overflow: hidden;
   display: block;
-  font-size: 0.82rem;
-  font-weight: 550;
-  color: var(--texte-doux);
-  margin-bottom: 0.2rem;
+}
+
+.mini-piste span {
+  display: block;
+  height: 100%;
+  background: var(--app-accent);
+  border-radius: 3px;
+}
+
+.etagere {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--shelf-mask)), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--shelf-mask)), transparent 100%);
+}
+
+.etagere-rangee {
+  display: flex;
+  align-items: flex-end;
+  min-width: min-content;
+  position: relative;
+}
+
+/* La planche : un filet estompe aux extremites, double d'un halo. C'est ce
+   qui donne l'impression que les boitiers reposent sur quelque chose. */
+.etagere-rangee::before,
+.etagere-rangee::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.etagere-rangee::before {
+  bottom: var(--shelf-label);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--app-line) 30px, var(--app-line) calc(100% - 30px), transparent);
+}
+
+.etagere-rangee::after {
+  bottom: calc(var(--shelf-label) - 8px);
+  height: 8px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--app-accent) 9%, transparent), transparent);
+}
+
+.vignette {
+  flex: none;
+  width: var(--shelf-item);
+  padding: 0 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-decoration: none;
+}
+
+.jaquette {
+  position: relative;
+  width: var(--cover-w);
+  height: var(--cover-h);
+  border-radius: 3px 8px 8px 3px;
+  overflow: hidden;
+  background: var(--app-panel-2);
+  box-shadow: var(--app-cover-shadow);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+  transform-origin: bottom center;
+}
+
+.jaquette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Voile de lumiere, plus la tranche sombre a gauche : un rectangle plat se
+   lit alors comme un boitier vu de trois quarts. */
+.jaquette::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 22%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0) 9%);
+}
+
+.vignette:hover .jaquette,
+.vignette:focus-visible .jaquette {
+  transform: translateY(-9px) scale(1.03);
+  box-shadow: var(--app-cover-hover);
+}
+
+.jaquette-absente {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--app-faint);
+  text-align: center;
+}
+
+.reflet {
+  width: var(--cover-w);
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+  opacity: 0.34;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent);
+  mask-image: linear-gradient(180deg, #000, transparent);
+  pointer-events: none;
+}
+
+.reflet img {
+  width: 100%;
+  height: var(--cover-h);
+  object-fit: cover;
+  display: block;
+  transform: scaleY(-1);
+  transform-origin: top;
+}
+
+.vignette-legende {
+  width: 100%;
+  height: var(--shelf-label);
+  padding-top: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+}
+
+.vignette-titre {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+  width: 100%;
+}
+
+.vignette-meta {
+  font-size: 11px;
+  color: var(--app-faint);
+  line-height: 1.3;
+}
+
+/* Pastilles posees sur une jaquette */
+
+.past-prete {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--app-warn) 88%, var(--app-ground));
+  color: var(--app-on-warn);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.past-vu {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--app-ok) 88%, var(--app-ground));
+  color: var(--app-on-ok);
+  font-size: 11px;
+}
+
+.past-tome {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--app-tome-bg);
+  color: var(--app-tome-text);
+  backdrop-filter: blur(4px);
+}
+
+/* Mode grille */
+
+.grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--grille-min), 1fr));
+  gap: 22px 16px;
+}
+
+.grille .vignette {
+  width: auto;
+  padding: 0;
+  gap: 9px;
+  align-items: stretch;
+  text-align: left;
+}
+
+.grille .jaquette {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2/3;
+  border-radius: 3px 9px 9px 3px;
+}
+
+.grille .jaquette::after {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0) 9%);
+}
+
+.grille .vignette:hover .jaquette,
+.grille .vignette:focus-visible .jaquette {
+  transform: translateY(-6px);
+}
+
+.grille .vignette-legende {
+  height: auto;
+  padding-top: 0;
+  align-items: flex-start;
+}
+
+.grille .vignette-titre {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* --------------------------------------------------------------------------
+ * 6. Cartes, pastilles, boutons, champs
+ * ----------------------------------------------------------------------- */
+
+.cartes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 26px;
+}
+
+.carte {
+  background: var(--app-panel);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--app-shadow);
+}
+
+.carte.large {
+  flex: 2 1 340px;
+}
+
+.carte.etroite {
+  flex: 1 1 240px;
+}
+
+.surtitre {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--app-faint);
+}
+
+.piste {
+  height: 8px;
+  border-radius: 5px;
+  background: var(--app-panel-2);
+  overflow: hidden;
+}
+
+.piste span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--app-accent-soft), var(--app-accent));
+  box-shadow: 0 0 14px -2px var(--app-accent);
+  animation: remplir 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chiffres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 14px;
+}
+
+.chiffre-valeur {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.chiffre-valeur.moyen {
+  font-size: 19px;
+}
+
+.chiffre-libelle {
+  font-size: 11.5px;
+  color: var(--app-faint);
+}
+
+.ligne-surveillance {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+}
+
+.ligne-surveillance .rond {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 14px;
+}
+
+.past {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--app-panel-2);
+  color: var(--app-dim);
+}
+
+.past.accent {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+}
+.past.ok {
+  background: var(--app-ok-soft);
+  color: var(--app-ok);
+}
+.past.warn {
+  background: var(--app-warn-soft);
+  color: var(--app-warn);
+}
+
+.bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  color: var(--app-text);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.bouton:hover {
+  background: var(--app-panel);
+  border-color: var(--app-accent);
+}
+
+.bouton.principal {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+}
+
+.bouton.danger {
+  border-color: color-mix(in srgb, var(--app-warn) 50%, transparent);
+  color: var(--app-warn);
+}
+
+.bouton.petit {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.bouton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.champ {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.champ label,
+.etiquette-champ {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--app-faint);
+}
+
+.champ input,
+.champ select,
+.champ textarea,
+.saisie {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  font-size: 13.5px;
+}
+
+.champ textarea {
+  min-height: 76px;
+  resize: vertical;
 }
 
 .champs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 14px;
 }
+
 .champ-large {
   grid-column: 1 / -1;
 }
 
-button {
-  padding: 0.45rem 0.9rem;
-  background: var(--surface-2);
-  border: 1px solid var(--bordure);
-  border-radius: 7px;
+.rangee {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.colonne {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pousse {
+  margin-left: auto;
+}
+
+.vide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--app-dim);
+}
+
+.vide strong {
+  font-size: 15px;
+  color: var(--app-text);
+}
+
+.attente {
+  padding: 30px;
+  text-align: center;
+  color: var(--app-faint);
+}
+
+.compteur {
+  font-size: 12px;
+  color: var(--app-faint);
+}
+
+/* --------------------------------------------------------------------------
+ * 7. Modale et bandeau
+ * ----------------------------------------------------------------------- */
+
+.fenetre {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.fenetre[hidden] {
+  display: none;
+}
+
+.fenetre-fond {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 9, 15, 0.66);
+  backdrop-filter: blur(6px);
+  animation: fondu 0.18s ease;
+}
+
+.fenetre-boite {
+  position: relative;
+  width: min(880px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  background: var(--app-panel);
+  box-shadow: var(--app-modal-shadow);
+  animation: apparition 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Les formulaires n'ont pas de bandeau : ils ont besoin d'une respiration
+   que la fiche obtient de son en-tete illustre. Selecteur descendant et non
+   enfant direct : le contenu est insere dans #fenetre-contenu. */
+.fenetre-boite .formulaire {
+  padding: 26px;
+}
+
+.fenetre-fermer {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: color-mix(in srgb, var(--app-panel) 80%, transparent);
+  color: var(--app-dim);
   cursor: pointer;
-  font-weight: 550;
+  backdrop-filter: blur(6px);
 }
-button:hover {
-  border-color: var(--texte-doux);
+
+.bandeau {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 12px 10px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--app-accent);
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+  font-size: 13px;
+  animation: apparition 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+.bandeau.erreur {
+  border-color: var(--app-warn);
+}
+
+.bandeau .ico {
+  font-size: 17px;
+  color: var(--app-accent);
+}
+
+.bandeau.erreur .ico {
+  color: var(--app-warn);
+}
+
+.bandeau button {
+  border: none;
+  background: none;
+  color: var(--app-faint);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+/* --------------------------------------------------------------------------
+ * 8. Ecrans particuliers
+ * ----------------------------------------------------------------------- */
+
+/* Fiche */
+
+.fiche-bandeau {
+  position: relative;
+  height: 150px;
+  overflow: hidden;
+  border-radius: 18px 18px 0 0;
+  background: var(--app-panel-2);
+}
+
+.fiche-bandeau img {
+  width: 180%;
+  height: 180%;
+  object-fit: cover;
+  filter: blur(34px) saturate(1.25);
+  opacity: 0.55;
+  transform: translate(-22%, -22%);
+}
+
+.fiche-bandeau::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent, var(--app-panel));
+}
+
+.fiche-corps {
+  display: grid;
+  grid-template-columns: var(--fiche-cols);
+  gap: 22px;
+  padding: 0 26px 26px;
+}
+
+.fiche-colonne {
+  margin-top: -84px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fiche-jaquette {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2/3;
+  border-radius: 4px 10px 10px 4px;
+  overflow: hidden;
+  background: var(--app-panel-2);
+  box-shadow: var(--app-cover-shadow);
+}
+
+.fiche-jaquette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fiche-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.fiche-actions .paire {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fiche-actions .bouton.principal {
+  padding: 12px 10px;
+}
+
+.fiche-titre {
+  font-size: 23px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  padding-top: 18px;
+}
+
+.fiche-chapeau {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--app-dim);
+}
+
+.fiche-infos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 14px;
+}
+
+.fiche-infos .valeur {
+  font-size: 13.5px;
+}
+
+.filet {
+  height: 1px;
+  background: var(--app-line-soft);
+  border: none;
+  margin: 16px 0;
+}
+
+.personne-puce {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 20px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  color: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.personne-puce:hover {
+  border-color: var(--app-accent);
+}
+
+.avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+  font-size: 9.5px;
+  font-weight: 600;
+  flex: none;
+}
+
+.avatar.grand {
+  width: 42px;
+  height: 42px;
+  font-size: 15px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-accent) 30%, transparent);
+}
+
+/* Collections */
+
+.cartes-collections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+}
+
+.collection-carte {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+}
+
+.collection-jaquette {
+  width: 88px;
+  height: 132px;
+  border-radius: 3px 8px 8px 3px;
+  overflow: hidden;
+  background: var(--app-panel-2);
+  box-shadow: var(--app-cover-shadow);
+}
+
+.collection-jaquette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.anneau {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.anneau::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--app-panel);
+}
+
+.anneau span {
+  position: relative;
+  z-index: 1;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tome-case {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  background: var(--app-accent-soft);
+  border: 1px solid var(--app-accent);
+  color: var(--app-accent-strong);
+}
+
+.tome-case.manquant {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--app-line);
+  color: var(--app-faint);
+}
+
+/* Personnes */
+
+.cartes-personnes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+
+.personne-carte {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: none;
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.personne-carte:hover {
+  transform: translateY(-2px);
+}
+
+.mini-jaquettes {
+  display: flex;
+  flex: none;
+}
+
+.mini-jaquettes img,
+.mini-jaquettes div {
+  width: 22px;
+  height: 33px;
+  border-radius: 2px 4px 4px 2px;
+  object-fit: cover;
+  background: var(--app-panel-2);
+  box-shadow: 0 0 0 1px var(--app-ground);
+}
+
+.mini-jaquettes > * + * {
+  margin-left: -7px;
+}
+
+/* Ajouter */
+
+.zone-bip {
+  padding: 26px;
+  border-radius: 16px;
+  border: 1px dashed var(--app-accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--app-accent) 9%, transparent), transparent);
+  text-align: center;
+}
+
+.zone-bip .grande-ico {
+  font-size: 30px;
+  color: var(--app-accent);
+}
+
+.zone-bip .saisie {
+  max-width: 360px;
+  margin: 14px auto;
+  text-align: center;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 17px;
+  letter-spacing: 0.08em;
+}
+
+.file-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.code-puce {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12.5px;
+}
+
+.code-puce button {
+  border: none;
+  background: none;
+  color: var(--app-faint);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.candidat {
+  display: grid;
+  grid-template-columns: auto 76px minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+  align-items: start;
+}
+
+.candidat.incertain {
+  opacity: 0.72;
+}
+
+.candidat-jaquette {
+  width: 76px;
+  aspect-ratio: 2/3;
+  border-radius: 3px 7px 7px 3px;
+  overflow: hidden;
+  background: var(--app-panel-2);
+  display: grid;
+  place-items: center;
+  color: var(--app-faint);
+  font-size: 20px;
+}
+
+.candidat-jaquette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.candidat-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 150px;
+}
+
+.depot-jaquette {
+  width: 100%;
+  aspect-ratio: 2/3;
+  border-radius: 12px;
+  border: 1px dashed var(--app-line);
+  background: var(--app-panel-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--app-faint);
+  text-align: center;
+  padding: 12px;
+  font-size: 12px;
+}
+
+.depot-jaquette img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Outils */
+
+.barre-segments {
+  display: flex;
+  gap: 2px;
+  height: 9px;
+  margin: 12px 0 10px;
+}
+
+.barre-segments span {
+  height: 100%;
+  border-radius: 2px;
+}
+
+.legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--app-dim);
+}
+
+.pastille-couleur {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.ligne-type {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.4fr) repeat(3, minmax(0, 1fr)) 84px 92px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--app-line-soft);
+}
+
+.ligne-type select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  font-size: 12.5px;
+}
+
+.ligne-sauvegarde {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: var(--app-panel-2);
+  font-size: 12.5px;
+}
+
+/* --------------------------------------------------------------------------
+ * 9. Responsive
+ *
+ * Point de rupture unique. Seules les variables changent : la structure du
+ * document est identique des deux cotes, ce qui evite d'entretenir deux
+ * interfaces en parallele.
+ * ----------------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  :root {
+    --shell-cols: minmax(0, 1fr);
+    --rail: none;
+    --tabbar: flex;
+    --main-pad: 18px 16px 96px;
+    --shelf-item: 126px;
+    --cover-w: 112px;
+    --cover-h: 168px;
+    --fiche-cols: minmax(0, 1fr);
+    --search-max: none;
+  }
+
+  .rayons-defilants {
+    display: flex;
+  }
+
+  .fiche-colonne {
+    max-width: 190px;
+  }
+
+  .candidat {
+    grid-template-columns: auto 76px minmax(0, 1fr);
+  }
+
+  .candidat-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .ligne-type {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* Respecte le reglage systeme de reduction des animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 10. Compatibilite des ecrans non encore refondus
+ *
+ * Ajouter, Outils, Personnes et les editeurs (jaquette, intervenants, choix)
+ * emploient encore le vocabulaire de classes de l'interface precedente. Plutot
+ * que de reecrire ces fichiers d'un bloc, ce chapitre traduit l'ancien
+ * vocabulaire dans les tokens du nouveau. Il a vocation a disparaitre a mesure
+ * que chaque ecran est repris.
+ * ----------------------------------------------------------------------- */
+
+/* Tout bouton recoit l'apparence standard, sauf ceux qui sont structurels et
+   portent deja leur propre habillage. */
+button:not(.vignette):not(.rail-lien):not(.fenetre-fermer):not(.tome-case):not(.personne-carte):not(.personne-puce):not(.ligne-surveillance):not(.code-puce button):not(.valider):not(.supprimer):not(.neutre) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  color: var(--app-text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.themes button,
+.segments button,
+.rayons-defilants button,
+.bandeau button,
+.code-puce button {
+  padding: initial;
+  border: none;
+  background: none;
+}
+
+.themes button,
+.segments button,
+.rayons-defilants button {
+  padding: 7px 13px;
+}
+
+.themes button {
+  padding: 0;
+}
+
+button:not(.vignette):not(.rail-lien):not(.tome-case):not(.personne-carte):not(.valider):not(.supprimer):hover {
+  border-color: var(--app-accent);
+}
+
+button.principal {
+  border-color: var(--app-accent);
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
+}
+
+button.danger {
+  border-color: color-mix(in srgb, var(--app-warn) 50%, transparent);
+  color: var(--app-warn);
+}
+
+button.petit {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-button.principal {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-button.principal:hover {
-  filter: brightness(1.08);
-}
-button.danger {
-  color: var(--erreur);
-  border-color: var(--erreur);
-  background: transparent;
-}
-button.discret {
-  background: transparent;
-  border-color: transparent;
-  color: var(--texte-doux);
-  padding: 0.2rem 0.45rem;
-}
-button.discret:hover {
-  color: var(--texte);
-  background: var(--surface-2);
-}
 
-/* --- Filtres ------------------------------------------------------------- */
-
-.filtres {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+/* Etiquettes de l'ancien jeu, alignees sur .past */
+.etiquette {
+  display: inline-flex;
   align-items: center;
-  margin-bottom: 1.25rem;
-}
-.filtres select {
-  width: auto;
-  min-width: 8rem;
-}
-.compteur {
-  color: var(--texte-doux);
-  font-size: 0.88rem;
-}
-
-/* --- Grille de la collection --------------------------------------------- */
-
-/* Vignettes resserrees : sur une bibliotheque de plusieurs centaines d'objets,
-   ce qui compte est d'en voir beaucoup d'un coup d'oeil. 118 pixels de large
-   laissent une jaquette parfaitement lisible tout en doublant presque le nombre
-   d'articles visibles sans defiler. */
-.grille {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 0.8rem 0.7rem;
-}
-
-.vignette {
-  background: none;
-  border: none;
-  padding: 0;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  color: inherit;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--app-panel-2);
+  color: var(--app-dim);
   text-decoration: none;
 }
-.vignette:hover {
-  text-decoration: none;
+
+.etiquette.accent {
+  background: var(--app-accent-soft);
+  color: var(--app-accent-strong);
 }
-.vignette:hover .vignette-image {
-  border-color: var(--accent);
-  transform: translateY(-2px);
+.etiquette.succes,
+.pastille.vu,
+.etiquette.ok {
+  background: var(--app-ok-soft);
+  color: var(--app-ok);
+}
+.etiquette.alerte,
+.etiquette.warn,
+.pastille.prete {
+  background: var(--app-warn-soft);
+  color: var(--app-warn);
+}
+.etiquette.erreur {
+  background: var(--app-warn-soft);
+  color: var(--app-warn);
 }
 
+.pastille {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Anciennes vignettes : l'image portait la classe vignette-image */
 .vignette-image {
-  aspect-ratio: 2 / 3;
-  border-radius: var(--rayon);
-  border: 1px solid var(--bordure);
-  background: var(--surface-2);
-  overflow: hidden;
   position: relative;
-  transition:
-    transform 0.12s ease,
-    border-color 0.12s ease;
-  box-shadow: var(--ombre);
+  width: 100%;
+  aspect-ratio: 2/3;
+  border-radius: 3px 9px 9px 3px;
+  overflow: hidden;
+  background: var(--app-panel-2);
+  box-shadow: var(--app-cover-shadow);
 }
+
 .vignette-image img {
   width: 100%;
   height: 100%;
@@ -346,375 +1877,558 @@ button.discret:hover {
 }
 
 .vignette-absente {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 100%;
   height: 100%;
-  padding: 0.5rem;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--app-faint);
   text-align: center;
-  font-size: 0.74rem;
-  color: var(--texte-doux);
-  line-height: 1.3;
-  overflow: hidden;
 }
 
-.vignette-titre {
-  font-weight: 550;
-  font-size: 0.83rem;
-  line-height: 1.25;
-}
-.vignette-meta {
-  font-size: 0.73rem;
-  color: var(--texte-doux);
-  line-height: 1.3;
-}
-
-.pastille {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  padding: 0.1rem 0.4rem;
-  border-radius: 20px;
-  font-size: 0.68rem;
-  font-weight: 600;
-  background: rgba(20, 24, 32, 0.78);
-  color: #fff;
-  backdrop-filter: blur(3px);
-}
-.pastille.vu {
-  background: rgba(47, 158, 95, 0.9);
-}
-.pastille.prete {
-  background: rgba(201, 114, 26, 0.92);
-}
-
-/* --- Sections repliables ------------------------------------------------- */
-
-.sections {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.section {
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon);
-  background: var(--surface);
-  padding: 0.85rem 1.1rem;
-}
-
-.section > summary {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-}
-.section > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* Chevron dessine en CSS, qui pivote a l'ouverture. */
-.section > summary::before {
-  content: "";
-  width: 0.5rem;
-  height: 0.5rem;
-  border-right: 2px solid var(--texte-doux);
-  border-bottom: 2px solid var(--texte-doux);
-  transform: rotate(-45deg);
-  transition: transform 0.15s ease;
-  flex: none;
-  margin-right: 0.15rem;
-}
-.section[open] > summary::before {
-  transform: rotate(45deg);
-}
-
-.section-titre {
-  font-weight: 600;
-  font-size: 1.02rem;
-}
-
-/* --- Etiquettes ---------------------------------------------------------- */
-
-.etiquette {
-  display: inline-block;
-  padding: 0.08rem 0.45rem;
-  border-radius: 5px;
-  background: var(--surface-2);
-  border: 1px solid var(--bordure);
-  font-size: 0.75rem;
-  color: var(--texte-doux);
-  white-space: nowrap;
-}
-.etiquette.accent {
-  background: var(--accent-doux);
-  border-color: transparent;
-  color: var(--accent);
-}
-.etiquette.succes {
-  color: var(--succes);
-  border-color: currentColor;
-  background: transparent;
-}
-.etiquette.alerte {
-  color: var(--alerte);
-  border-color: currentColor;
-  background: transparent;
-}
-.etiquette.erreur {
-  color: var(--erreur);
-  border-color: currentColor;
-  background: transparent;
-}
-
-/* --- Listes -------------------------------------------------------------- */
-
+/* Listes et lignes */
 .liste {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 10px;
 }
 
 .ligne {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.7rem 0.95rem;
-  background: var(--surface);
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon);
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
 }
+
 .ligne-titre {
-  font-weight: 550;
-}
-.ligne-meta {
-  font-size: 0.83rem;
-  color: var(--texte-doux);
+  font-size: 13.5px;
+  font-weight: 500;
 }
 
-/* --- Fiche detaillee ----------------------------------------------------- */
-
-.fiche {
-  display: grid;
-  grid-template-columns: 190px 1fr;
-  gap: 1.5rem;
-}
-@media (max-width: 620px) {
-  .fiche {
-    grid-template-columns: 1fr;
-  }
+.ligne-meta,
+.discret,
+.scan-aide {
+  font-size: 12px;
+  color: var(--app-faint);
 }
 
-.fiche-jaquette {
-  aspect-ratio: 2 / 3;
-  border-radius: var(--rayon);
-  border: 1px solid var(--bordure);
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.section {
+  background: var(--app-panel);
+  border-radius: 14px;
+  padding: 14px 18px;
+  box-shadow: var(--app-shadow);
+}
+
+.section summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section-titre {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Ecran Ajouter, ancien vocabulaire */
+.file-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12.5px;
+}
+
+.candidat-image {
+  width: 76px;
+  aspect-ratio: 2/3;
+  border-radius: 3px 7px 7px 3px;
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--app-panel-2);
+  flex: none;
 }
-.fiche-jaquette img {
+
+.candidat-image img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
 }
 
-.fiche dl {
+.support-nom {
+  flex: 1 1 auto;
+}
+
+.support-quantite {
+  width: 84px;
+  flex: none;
+}
+
+/* Outils, ancien vocabulaire */
+.barre-repartition {
+  display: flex;
+  gap: 2px;
+  height: 9px;
+  margin: 12px 0 10px;
+}
+
+.barre-repartition span {
+  height: 100%;
+  border-radius: 2px;
+}
+
+.chiffre-nom {
+  font-size: 11.5px;
+  color: var(--app-faint);
+}
+
+/* Champs et etiquettes de formulaire hors .champ */
+label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--app-faint);
+}
+
+input,
+select,
+textarea {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--app-line);
+  background: var(--app-panel-2);
+  font-size: 13.5px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  padding: 0;
+  width: auto;
+  accent-color: var(--app-accent);
+}
+
+dl {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.3rem 1rem;
-  margin: 1rem 0 0;
-  font-size: 0.9rem;
-}
-.fiche dt {
-  color: var(--texte-doux);
-}
-.fiche dd {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 14px;
   margin: 0;
+}
+
+dt {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--app-faint);
+}
+
+dd {
+  margin: 2px 0 0;
+  font-size: 13.5px;
 }
 
 .distribution {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.4rem;
+  gap: 7px;
+  margin-top: 6px;
 }
 
-/* --- Scan ---------------------------------------------------------------- */
-
-.scan-zone {
-  background: var(--surface);
-  border: 2px dashed var(--bordure);
-  border-radius: var(--rayon);
-  padding: 1.5rem;
-  text-align: center;
-  margin-bottom: 1.25rem;
-}
-.scan-zone.actif {
-  border-color: var(--accent);
-  background: var(--accent-doux);
-}
-.scan-zone input {
-  max-width: 22rem;
-  margin: 0.75rem auto 0;
-  font-size: 1.15rem;
-  text-align: center;
-  letter-spacing: 0.06em;
-}
-.scan-aide {
-  color: var(--texte-doux);
-  font-size: 0.87rem;
-  margin: 0;
-}
-
-.file-code {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 0.86rem;
-}
-
-.candidat {
+.fiche {
   display: grid;
-  grid-template-columns: 70px 1fr auto;
-  gap: 0.9rem;
-  align-items: start;
-  padding: 0.85rem;
-  background: var(--surface);
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon);
-}
-.candidat.rejete {
-  opacity: 0.55;
-}
-.candidat-image {
-  aspect-ratio: 2 / 3;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--surface-2);
-}
-.candidat-image img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+  grid-template-columns: var(--fiche-cols);
+  gap: 22px;
 }
 
-/* --- Fenetre modale ------------------------------------------------------ */
+@media (max-width: 900px) {
+  /* Les lignes de type portent trois listes deroulantes. Sans min-width nul,
+     une grille refuse de descendre sous la largeur intrinseque de son contenu
+     et pousse toute la page en debordement horizontal. */
+  .ligne-type > * {
+    min-width: 0;
+  }
 
-.fenetre[hidden] {
-  display: none;
-}
-.fenetre {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 1.25rem;
-}
-.fenetre-fond {
-  position: absolute;
-  inset: 0;
-  background: rgba(10, 13, 18, 0.55);
-  backdrop-filter: blur(2px);
-}
-.fenetre-boite {
-  position: relative;
-  width: min(760px, 100%);
-  max-height: 88vh;
-  overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--bordure);
-  border-radius: 14px;
-  padding: 1.5rem;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-}
-.fenetre-fermer {
-  position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  font-size: 1.3rem;
-  line-height: 1;
-  background: transparent;
-  border: none;
-  color: var(--texte-doux);
-}
-.fenetre-fermer:hover {
-  color: var(--texte);
-}
+  .ligne-type select,
+  .ligne-type input {
+    width: 100%;
+  }
 
-/* --- Notifications ------------------------------------------------------- */
-
-.notifications {
-  position: fixed;
-  bottom: 1.25rem;
-  right: 1.25rem;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-width: min(24rem, calc(100vw - 2.5rem));
-}
-
-.notification {
-  padding: 0.65rem 0.9rem;
-  border-radius: 9px;
-  background: var(--surface);
-  border: 1px solid var(--bordure);
-  border-left: 3px solid var(--accent);
-  box-shadow: var(--ombre);
-  font-size: 0.9rem;
-  animation: apparition 0.18s ease;
-}
-.notification.succes {
-  border-left-color: var(--succes);
-}
-.notification.erreur {
-  border-left-color: var(--erreur);
-}
-
-@keyframes apparition {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+  /* Les tableaux de repartition et les longues legendes defilent dans leur
+     propre boite plutot que d'elargir le document. */
+  .barre-repartition,
+  .barre-segments {
+    min-width: 0;
   }
 }
 
-/* --- Statistiques -------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ * 11. Formulaire d'item
+ *
+ * Deux colonnes : la jaquette a gauche, largeur fixe, et tout le reste a
+ * droite. La jaquette est le seul element du formulaire dont la largeur ne
+ * s'adapte pas ; la laisser dans la grille des champs l'etirait ou la coincait
+ * au milieu d'une rangee.
+ * ----------------------------------------------------------------------- */
 
-.chiffres {
+.formulaire-item {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 0.85rem;
-}
-.chiffre {
-  background: var(--surface);
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon);
-  padding: 0.9rem 1rem;
-}
-.chiffre-valeur {
-  font-size: 1.6rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-.chiffre-nom {
-  font-size: 0.82rem;
-  color: var(--texte-doux);
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
 }
 
-.barre-repartition {
-  display: flex;
-  height: 8px;
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--surface-2);
-  margin: 0.4rem 0 0.6rem;
+.colonne-jaquette {
+  position: sticky;
+  top: calc(var(--entete-h) + 18px);
 }
-.barre-repartition span {
+
+.editeur-jaquette .fiche-jaquette {
+  border: 1px dashed var(--app-line);
+  background: var(--app-panel-2);
+  box-shadow: none;
+}
+
+.moyens-jaquette {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.moyens-jaquette input[type="file"] {
+  font-size: 12px;
+}
+
+/* Quatre colonnes sur un formulaire large, une seule sur telephone. 230px de
+   largeur minimale : en dessous, un libelle en capitales passe a la ligne. */
+.formulaire-item .champs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+
+.paire-cartes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.paire-cartes .carte {
+  padding: 14px 16px;
+}
+
+/* Une case a cocher et son libelle forment une seule cible de clic. Le libelle
+   sort ici du style capitales des etiquettes de champ : c'est une phrase, pas
+   un intitule de colonne. */
+.case-a-cocher {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.ligne-support {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ligne-support select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ligne-support input {
+  width: 72px;
+  flex: none;
+}
+
+@media (max-width: 900px) {
+  .formulaire-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .colonne-jaquette {
+    position: static;
+    max-width: 200px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 12. Corrections de contraste
+ * ----------------------------------------------------------------------- */
+
+/* La selection de texte etait posee sur accent-soft, presque identique au fond
+   des champs en theme sombre : on ne voyait pas ce qu'on avait selectionne. Un
+   aplat d'accent franc, avec un texte qui lui repond. */
+::selection {
+  background: var(--app-accent);
+  color: #12141f;
+}
+
+:root[data-theme="clair"] ::selection {
+  color: #f3f5fe;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] ::selection {
+    color: #f3f5fe;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Les rangees a `flex-wrap:nowrap` du formulaire (remplissage automatique,
+     recherche de couverture) tiennent en desktop mais poussent la page en
+     debordement sur telephone. Elles reprennent le droit de passer a la ligne. */
+  .carte .rangee[style*="nowrap"],
+  .formulaire .rangee[style*="nowrap"] {
+    flex-wrap: wrap !important;
+  }
+
+  .formulaire-item .rangee > .champ {
+    flex: 1 1 100% !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 13. Corrections de debordement
+ * ----------------------------------------------------------------------- */
+
+/* L'etagere masque son debordement vertical pour que le defilement reste
+   horizontal. Au survol, la jaquette se souleve de 9 px et grandit de 3 % : sans
+   marge en haut, ce mouvement passait sous la coupe et la jaquette apparaissait
+   rognee. On reserve la place, puis on la reprend en marge negative pour que la
+   mise en page ne bouge pas. */
+.etagere {
+  padding-top: 16px;
+  margin-top: -16px;
+}
+
+/* Un input garde par defaut une largeur intrinseque d'une vingtaine de
+   caracteres et refuse de descendre en dessous, ce qui pousse la page en
+   debordement des que la colonne est etroite. */
+input,
+select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Rang au-dessus du titre, dans une collection : c'est le numero qu'on cherche
+   des yeux, pas l'intitule de l'album. */
+.vignette-rang {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--app-accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Une rangee qui affiche le rang porte trois lignes de legende au lieu de deux.
+   La hauteur reservee et la position de la planche suivent, sans quoi le titre
+   passe sous la coupe. */
+.etagere-rangee.avec-rang {
+  --shelf-label: 70px;
+}
+
+/* La carte d'une collection s'ouvre par son image ou son titre : deux boutons
+   menaient auparavant a deux vues voisines sans que rien ne les distingue. */
+.titre-collection {
+  color: inherit;
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.titre-collection:hover {
+  color: var(--app-accent-strong);
+}
+
+a.collection-jaquette {
   display: block;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+a.collection-jaquette:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--app-cover-hover);
+}
+
+/* Un select de la grille de champs doit pouvoir retrecir avec sa colonne, mais
+   son texte ne doit pas etre tronque : la grille lui laisse au moins la place
+   de son intitule le plus long. */
+.champs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+
+.champ select {
+  text-overflow: ellipsis;
+}
+
+/* `.champ label` est plus specifique que `.case-a-cocher` : une case a cocher
+   posee dans un champ heritait donc des capitales des etiquettes. On remonte la
+   specificite plutot que de recourir a !important. */
+.champ label.case-a-cocher,
+label.case-a-cocher {
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--app-text);
+}
+
+/* --------------------------------------------------------------------------
+ * 14. Barre d'actions du formulaire
+ *
+ * Collante en tete de la colonne : sur une fiche longue, le bouton le plus
+ * utilise ne doit pas etre celui qu'il faut aller chercher tout en bas.
+ * ----------------------------------------------------------------------- */
+
+.barre-actions {
+  position: sticky;
+  top: -1px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--app-line);
+  background: color-mix(in srgb, var(--app-panel) 92%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--app-shadow);
+}
+
+/* Aplat plein pour l'action principale : le contour d'accent se confondait avec
+   les boutons secondaires, et rien ne disait lequel valide. */
+/* Vert pour valider, rouge pour supprimer : les deux actions irreversibles du
+   formulaire doivent se distinguer d'un coup d'oeil, sans avoir a lire. */
+.bouton.valider {
+  border-color: var(--app-ok);
+  background: var(--app-ok);
+  color: var(--app-on-ok);
+  font-weight: 500;
+}
+
+.bouton.valider:hover {
+  background: color-mix(in srgb, var(--app-ok) 85%, #fff);
+  border-color: color-mix(in srgb, var(--app-ok) 85%, #fff);
+}
+
+.bouton.neutre {
+  background: transparent;
+  color: var(--app-dim);
+}
+
+.bouton.neutre:hover {
+  color: var(--app-text);
+}
+
+/* La suppression est irreversible : elle porte la couleur d'alerte en plein au
+   survol, pour qu'un clic distrait demande un geste conscient. */
+.bouton.supprimer {
+  border-color: color-mix(in srgb, var(--app-danger) 55%, transparent);
+  background: var(--app-danger-soft);
+  color: var(--app-danger);
+}
+
+.bouton.supprimer:hover {
+  background: var(--app-danger);
+  border-color: var(--app-danger);
+  color: var(--app-on-danger);
+}
+
+/* L'aide de l'integrale n'apparait qu'une fois la case cochee. */
+.aide-integrale {
+  margin-top: 6px;
+  line-height: 1.4;
+}
+
+/* La racine du formulaire d'item porte `formulaire-item`, pas `formulaire`.
+   La marge haute est plus generreuse a droite : le bouton de fermeture occupe
+   le coin superieur, et le champ Titre passait dessous. */
+.fenetre-boite .formulaire-item {
+  padding: 22px 26px 26px;
+}
+
+.fenetre-boite .formulaire-item > div:last-child {
+  padding-top: 26px;
+}
+
+/* Dans la colonne de gauche, la barre d'actions est etroite : les boutons
+   s'empilent plutot que de deborder, et "Supprimer" se detache en bas. */
+.colonne-jaquette .barre-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.colonne-jaquette .barre-actions .bouton {
+  width: 100%;
+}
+
+.colonne-jaquette .barre-actions .pousse {
+  margin-left: 0;
+  margin-top: 4px;
+}
+
+/* L'attribut `hidden` n'est qu'une regle de la feuille du navigateur
+   (`[hidden] { display: none }`). Toute declaration d'auteur la surclasse : nos
+   `.champ { display: flex }` et `.carte { ... }` rendaient donc visibles des
+   blocs explicitement masques -- le "Dernier tome" d'une integrale non cochee,
+   mais aussi les champs qu'un type n'utilise pas. C'est l'un des rares cas ou
+   !important est la bonne reponse : `hidden` doit primer sur tout. */
+[hidden] {
+  display: none !important;
+}
+
+/* Dans la modale, la colonne de gauche colle au haut de la boite, pas a
+   l'en-tete de l'application : celui-ci n'existe pas dans ce contexte, et le
+   decalage laissait la barre d'actions flotter sous le titre. */
+.fenetre-boite .colonne-jaquette {
+  top: 0;
+}
+
+/* Le bouton de fermeture occupe le coin superieur droit de la modale. La
+   premiere rangee de champs lui laisse la place plutot que de passer dessous. */
+.fenetre-boite .formulaire-item > div:last-child > .champs > .champ:first-child,
+.fenetre-boite .formulaire-item > div:last-child > .carte:first-child {
+  padding-right: 42px;
+}
+
+/* Le formulaire d'item est le seul contenu de modale a deux colonnes : 880 px
+   lui laissaient 590 px pour quatre colonnes de champs, soit des libelles
+   coupes. Les autres modales gardent leur largeur. */
+.fenetre-boite:has(.formulaire-item) {
+  width: min(1080px, 100%);
 }

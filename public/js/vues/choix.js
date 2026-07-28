@@ -173,25 +173,28 @@ export function ouvrirChoix({
   }
 
   ouvrirFenetre(
-    element("div", {}, [
+    // `formulaire` porte la marge interieure de la modale : sans elle, le
+    // contenu touche les bords de la boite.
+    element("div", { class: "formulaire" }, [
       element("h2", {
-        style: "margin-top:0",
+        style: "font-size:23px;font-weight:500;letter-spacing:-0.02em",
         texte: imageSeule ? "Chercher une couverture" : "Choisir la bonne fiche",
       }),
       element("p", {
         class: "sous-titre",
+        style: "margin-bottom:16px",
         texte: imageSeule
           ? "Cliquez sur l'image qui correspond a votre exemplaire. Seule la couverture sera reprise, le reste de la fiche n'est pas touche."
           : "Cliquez sur la jaquette qui correspond a votre exemplaire. Le pourcentage indique la ressemblance avec le titre du catalogue.",
       }),
 
-      element("div", { class: "rangee", style: "margin-bottom:1rem" }, [
-        element("div", { style: "flex:1" }, [champTitre]),
-        element("button", { texte: "Rechercher", onclick: chercher }),
+      element("div", { class: "rangee", style: "margin-bottom:16px;flex-wrap:nowrap" }, [
+        element("div", { class: "champ", style: "flex:1 1 auto" }, [champTitre]),
+        element("button", { class: "bouton principal", texte: "Rechercher", onclick: chercher }),
         element(
           "select",
           {
-            style: "width:auto",
+            style: "flex:none",
             onchange: (evenement) => {
               categorie = evenement.target.value;
               chercher();
@@ -207,8 +210,8 @@ export function ouvrirChoix({
 
       zoneResultats,
 
-      element("div", { class: "rangee", style: "margin-top:1.25rem" }, [
-        element("button", { texte: "Annuler", onclick: fermerFenetre }),
+      element("div", { class: "rangee", style: "margin-top:20px" }, [
+        element("button", { class: "bouton", texte: "Annuler", onclick: fermerFenetre }),
       ]),
     ]),
     // Empilee : cet ecran s'ouvre souvent depuis un formulaire, qui doit etre

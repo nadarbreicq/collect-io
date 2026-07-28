@@ -1,55 +1,88 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="auto">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>CollectIO</title>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="preload" href="/polices/inter-latin-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/polices/inter-latin-500.woff2" as="font" type="font/woff2" crossorigin />
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%234c6ef5'/><rect x='8' y='7' width='6' height='18' rx='1' fill='white'/><rect x='16' y='7' width='3' height='18' fill='white'/><rect x='21' y='7' width='4' height='18' rx='1' fill='white' opacity='.65'/></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%239184d9'/><rect x='8' y='7' width='6' height='18' rx='1' fill='%2312141f'/><rect x='16' y='7' width='3' height='18' fill='%2312141f'/><rect x='21' y='7' width='4' height='18' rx='1' fill='%2312141f' opacity='.6'/></svg>"
     />
   </head>
   <body>
-    <header class="barre">
-      <a class="marque" href="#/collection">
-        <span class="marque-logo" aria-hidden="true"></span>
-        CollectIO
-      </a>
+    <!-- Le sprite d'icones est injecte ici au demarrage par app.js. Le charger
+         en JavaScript plutot que de referencer /icones.svg depuis chaque <use>
+         evite de dependre du support des references SVG externes, inegal selon
+         les navigateurs, et ne coute qu'une seule requete. -->
+    <div id="sprite" hidden aria-hidden="true"></div>
 
-      <form class="recherche" id="formulaire-recherche" role="search">
-        <input
-          type="search"
-          id="champ-recherche"
-          placeholder="Titre, acteur, auteur, editeur, emplacement..."
-          autocomplete="off"
-          aria-label="Rechercher dans la bibliotheque"
-        />
-      </form>
+    <div class="coque">
+      <header class="entete">
+        <a class="marque" href="#/bibliotheque">
+          <span class="marque-logo" aria-hidden="true">
+            <svg class="ico" viewBox="0 0 32 32" style="width: 15px; height: 15px">
+              <rect x="6" y="5" width="6" height="22" rx="1.5" fill="currentColor" />
+              <rect x="14" y="5" width="3" height="22" fill="currentColor" />
+              <rect x="19" y="5" width="5" height="22" rx="1.5" fill="currentColor" opacity=".6" />
+            </svg>
+          </span>
+          CollectIO
+        </a>
 
-      <nav class="navigation">
-        <a href="#/collection" data-vue="collection">Bibliotheque</a>
-        <a href="#/ajouter" data-vue="scan">Ajouter</a>
-        <a href="#/series" data-vue="series">Collections</a>
-        <a href="#/personnes" data-vue="personnes">Personnes</a>
-        <a href="#/outils" data-vue="outils">Outils</a>
-      </nav>
-    </header>
+        <form class="recherche" id="formulaire-recherche" role="search">
+          <svg class="ico ico-loupe" aria-hidden="true"><use href="#ph-magnifying-glass" /></svg>
+          <input
+            type="search"
+            id="champ-recherche"
+            placeholder="Titre, acteur, auteur, editeur, emplacement..."
+            autocomplete="off"
+            aria-label="Rechercher dans la bibliotheque"
+          />
+          <span class="raccourci" aria-hidden="true">/</span>
+        </form>
 
-    <main id="contenu" class="contenu">
-      <p class="attente">Chargement...</p>
-    </main>
+        <div class="themes" id="themes" role="group" aria-label="Theme de l'interface">
+          <button type="button" data-theme-choix="auto" aria-pressed="true" title="Suivre le systeme" aria-label="Theme automatique">
+            <svg class="ico"><use href="#ph-circle-half" /></svg>
+          </button>
+          <button type="button" data-theme-choix="clair" aria-pressed="false" title="Theme clair" aria-label="Theme clair">
+            <svg class="ico"><use href="#ph-sun" /></svg>
+          </button>
+          <button type="button" data-theme-choix="sombre" aria-pressed="false" title="Theme sombre" aria-label="Theme sombre">
+            <svg class="ico"><use href="#ph-moon" /></svg>
+          </button>
+        </div>
+
+        <a class="bouton principal" href="#/ajouter" id="bouton-ajouter">
+          <svg class="ico"><use href="#ph-barcode" /></svg>
+          Ajouter
+        </a>
+      </header>
+
+      <aside class="rail" id="rail" aria-label="Navigation"></aside>
+
+      <main id="contenu" class="contenu">
+        <p class="attente">Chargement...</p>
+      </main>
+    </div>
+
+    <nav class="onglets" id="onglets" aria-label="Navigation"></nav>
 
     <div id="fenetre" class="fenetre" hidden>
       <div class="fenetre-fond" data-fermer></div>
       <div class="fenetre-boite" role="dialog" aria-modal="true">
-        <button class="fenetre-fermer" data-fermer aria-label="Fermer">&times;</button>
+        <button class="fenetre-fermer" data-fermer aria-label="Fermer">
+          <svg class="ico"><use href="#ph-x" /></svg>
+        </button>
         <div id="fenetre-contenu"></div>
       </div>
     </div>
 
-    <div id="notifications" class="notifications" aria-live="polite"></div>
+    <div id="notifications" aria-live="polite"></div>
 
     <script type="module" src="/js/app.js"></script>
   </body>

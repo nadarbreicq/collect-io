@@ -16,8 +16,10 @@ import { api } from "../api.js";
 import {
   SUPPORTS,
   TYPES,
+  abregeTome,
   element,
   familleDe,
+  icone,
   libelleType,
   messageVide,
   notifier,
@@ -38,11 +40,31 @@ let traitementEnCours = false;
 // "suite" : on bipe, la fiche arrive, on valide, on bipe le suivant. Plus lent
 // par article, mais on garde la main sur chacun, ce qui convient aux nouveaux
 // achats et aux cas douteux.
+// "fiche" par defaut, sur demande de l'auteur. Le handoff proposait "lot", mais
+// l'ecran s'ouvre le plus souvent pour saisir un objet precis, code-barres en
+// main ou non : la fiche complete couvre les deux, le lot est un choix delibere.
 let mode = "fiche";
 
 // Ce qui vient d'etre ajoute en mode suite, pour voir defiler son travail.
 let derniers = [];
 let rechercheEnCours = false;
+
+// Fiche pre-remplie en attente, posee par un autre ecran. Consommee une seule
+// fois : revenir sur Ajouter plus tard ne doit pas ressortir une saisie
+// abandonnee entre-temps.
+let preremplissage = null;
+
+/**
+ * Prepare un ajout depuis un autre ecran.
+ *
+ * Cliquer la case d'un tome manquant dans une collection doit amener un
+ * formulaire qui connait deja la serie et le rang : les resaisir alors qu'on
+ * vient de les designer serait absurde.
+ */
+export function preremplir(fiche) {
+  preremplissage = fiche;
+  mode = "fiche";
+}
 
 function zoneSaisie({ aide, surCode, desactive = false }) {
   const champ = element("input", {
@@ -54,9 +76,16 @@ function zoneSaisie({ aide, surCode, desactive = false }) {
     disabled: desactive,
   });
 
-  const zone = element("div", { class: `scan-zone${desactive ? "" : " actif"}` }, [
-    element("p", { class: "scan-aide", texte: aide }),
+  champ.classList.add("saisie");
+
+  const zone = element("div", { class: "zone-bip" }, [
+    icone("barcode", { classe: "ico grande-ico" }),
+    element("p", { class: "compteur", style: "margin-top:8px", texte: aide }),
     champ,
+    element("p", {
+      class: "compteur",
+      texte: "Aucune requete reseau n'est lancee pendant le bip. Le traitement vient ensuite, en une fois.",
+    }),
   ]);
 
   champ.addEventListener("keydown", (evenement) => {
@@ -90,11 +119,14 @@ function listeFile(rendre) {
     });
   }
 
-  return element("div", {}, [
-    element("div", { class: "rangee", style: "margin-bottom:.6rem" }, [
-      element("strong", { texte: `${file.length} code${file.length > 1 ? "s" : ""} en attente` }),
+  return element("div", { class: "carte" }, [
+    element("div", { class: "rangee", style: "margin-bottom:12px" }, [
+      element("strong", {
+        style: "font-size:13.5px",
+        texte: `${file.length} code${file.length > 1 ? "s" : ""} en attente`,
+      }),
       element("button", {
-        class: "principal pousse",
+        class: "bouton principal pousse",
         texte: traitementEnCours ? "Traitement en cours..." : "Traiter le lot",
         disabled: traitementEnCours,
         onclick: async () => {
@@ -128,6 +160,7 @@ function listeFile(rendre) {
         },
       }),
       element("button", {
+        class: "bouton",
         texte: "Vider",
         disabled: traitementEnCours,
         onclick: () => {
@@ -138,22 +171,68 @@ function listeFile(rendre) {
     ]),
     element(
       "div",
-      { class: "liste" },
+      { class: "file-codes" },
       file.map((code, index) =>
-        element("div", { class: "ligne" }, [
-          element("span", { class: "file-code", texte: code }),
-          element("button", {
-            class: "discret pousse",
-            texte: "Retirer",
-            onclick: () => {
-              file.splice(index, 1);
-              rendre();
+        element("span", { class: "code-puce" }, [
+          code,
+          element(
+            "button",
+            {
+              type: "button",
+              "aria-label": `Retirer ${code}`,
+              title: "Retirer",
+              onclick: () => {
+                file.splice(index, 1);
+                rendre();
+              },
             },
-          }),
+            [icone("x", { taille: 12 })],
+          ),
         ]),
       ),
     ),
   ]);
+}
+
+// Collections connues, chargees une fois par affichage de l'ecran. Sert au
+// marqueur "comble un manque" : le comparer par nom evite d'interroger le
+// serveur une fois par candidat.
+let collectionsConnues = [];
+
+export async function rafraichirCollections() {
+  try {
+    collectionsConnues = (await api.series()).series;
+  } catch {
+    // Sans cette liste, les marqueurs disparaissent, le reste fonctionne.
+    collectionsConnues = [];
+  }
+}
+
+/** Normalise un nom de serie pour la comparaison : casse et accents en moins. */
+const normaliser = (texte) =>
+  String(texte ?? "")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+
+/**
+ * Ce candidat comble-t-il un tome manquant d'une collection possedee ?
+ *
+ * C'est l'information qui fait ajouter sans hesiter, et elle ne se lit nulle
+ * part ailleurs au moment du scan : rien dans la fiche ne dit qu'il manquait.
+ */
+function trouCombleTOn(fiche) {
+  // `serie_nom` est ce que produit la resolution d'un code-barres ; `serie` est
+  // la forme rendue par la lecture d'un item deja en base, ou c'est un objet.
+  const nom = fiche?.serie_nom ?? (typeof fiche?.serie === "string" ? fiche.serie : fiche?.serie?.nom);
+  if (!fiche?.tome || !nom) return null;
+
+  const cherche = normaliser(nom);
+  const serie = collectionsConnues.find((connue) => normaliser(connue.nom) === cherche);
+  if (!serie || !serie.manquants?.includes(fiche.tome)) return null;
+
+  return `Comble le tome ${fiche.tome} qui manquait a « ${serie.nom} »`;
 }
 
 /** Fabrique la fiche a envoyer a l'API pour un resultat donne. */
@@ -187,12 +266,13 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
     };
 
     return element("div", { class: "candidat" }, [
-      element("div", { class: "candidat-image" }),
-      element("div", {}, [
-        element("strong", { class: "file-code", texte: resultat.code }),
+      element("div", {}),
+      element("div", { class: "candidat-jaquette" }, [icone("image-square")]),
+      element("div", { style: "min-width:0" }, [
+        element("strong", { class: "mono", style: "font-size:13px", texte: resultat.code }),
         element("p", {
-          class: "ligne-meta",
-          style: "margin:.25rem 0",
+          class: "compteur",
+          style: "margin:4px 0 8px",
           texte: resultat.erreurs?.join(" - ") || "Aucune source ne connait ce code.",
         }),
 
@@ -202,12 +282,13 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
         livre
           ? element("p", {
               class: "compteur",
-              style: "margin:0 0 .4rem",
+              style: "margin:0 0 8px",
               texte: "Parution recente ? Les catalogues mettent souvent plusieurs mois a la referencer. La saisie a la main avec une photo de la couverture est alors le plus rapide.",
             })
           : null,
         element("div", { class: "rangee" }, [
           element("button", {
+            class: "bouton petit",
             texte: "Chercher par titre",
             onclick: () =>
               ouvrirChoix({
@@ -233,13 +314,15 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
               }),
           }),
           element("button", {
-            class: "discret",
+            class: "bouton petit",
             texte: "Saisir a la main",
             onclick: () => ouvrirNouveau({ ...prefill }, { surEnregistrement: retirer }),
           }),
         ]),
       ]),
-      element("button", { class: "discret", texte: "Ignorer", onclick: retirer }),
+      element("div", { class: "candidat-actions" }, [
+        element("button", { class: "bouton petit", texte: "Ignorer", onclick: retirer }),
+      ]),
     ]);
   }
 
@@ -281,30 +364,34 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
   const douteux = Boolean(resultat.aChoisir);
   resultat.selectionne ??= !douteux;
 
-  return element("div", { class: `candidat${douteux ? " rejete" : ""}` }, [
-    element("div", { style: "display:flex;flex-direction:column;gap:.5rem" }, [
-      element("input", {
-        type: "checkbox",
-        checked: resultat.selectionne,
-        style: "width:auto",
-        title: "Inclure dans l'ajout groupe",
-        onchange: (evenement) => {
-          resultat.selectionne = evenement.target.checked;
-          rendre();
-        },
-      }),
-      element("div", { class: "candidat-image" }, [
-        resultat.jaquette_url
-          ? element("img", { src: resultat.jaquette_url, alt: "", loading: "lazy" })
-          : element("div", { class: "vignette-absente", texte: "Sans jaquette" }),
-      ]),
+  // Marqueur intelligent : ce code comble-t-il un trou repere dans une
+  // collection ? C'est l'information qui decide d'ajouter sans hesiter, et elle
+  // ne se lit nulle part ailleurs au moment du scan.
+  const comble = trouCombleTOn(fiche);
+
+  return element("div", { class: `candidat${douteux ? " incertain" : ""}` }, [
+    element("input", {
+      type: "checkbox",
+      checked: resultat.selectionne,
+      title: "Inclure dans l'ajout groupe",
+      "aria-label": `Selectionner ${fiche.titre ?? resultat.code}`,
+      onchange: (evenement) => {
+        resultat.selectionne = evenement.target.checked;
+        rendre();
+      },
+    }),
+
+    element("div", { class: "candidat-jaquette" }, [
+      resultat.jaquette_url
+        ? element("img", { src: resultat.jaquette_url, alt: "", loading: "lazy" })
+        : icone("image-square"),
     ]),
 
-    element("div", {}, [
-      element("strong", { texte: fiche.titre ?? resultat.code }),
+    element("div", { style: "min-width:0" }, [
+      element("strong", { style: "font-size:13.5px", texte: fiche.titre ?? resultat.code }),
       element("p", {
-        class: "ligne-meta",
-        style: "margin:.15rem 0 .4rem",
+        class: "compteur",
+        style: "margin:3px 0 8px",
         texte: [
           fiche.annee_oeuvre,
           fiche.editeur,
@@ -315,24 +402,30 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
           .join(" - "),
       }),
 
-      douteux
-        ? element("p", { class: "etiquette alerte", style: "margin:0 0 .4rem" }, [
-            `Identification incertaine (ressemblance ${Math.round((resultat.confiance ?? 0) * 100)} %). Verifiez la fiche avant d'ajouter.`,
-          ])
-        : null,
+      element("div", { class: "rangee", style: "gap:7px;margin-bottom:9px" }, [
+        comble
+          ? element("span", { class: "past accent" }, [icone("puzzle-piece"), comble])
+          : null,
+        deja.length > 0
+          ? element("span", { class: "past warn" }, [
+              icone("copy"),
+              `Deja en bibliotheque (${deja.length})`,
+            ])
+          : null,
+        douteux
+          ? element("span", { class: "past warn" }, [
+              icone("warning"),
+              `Identification incertaine (${Math.round((resultat.confiance ?? 0) * 100)} %)`,
+            ])
+          : null,
+      ]),
 
-      deja.length > 0
-        ? element("p", { class: "etiquette alerte", style: "margin:0 0 .4rem" }, [
-            `Deja en collection (${deja.length}). Confirmez s'il s'agit d'un vrai second exemplaire.`,
-          ])
-        : null,
-
-      element("div", { class: "rangee" }, [selecteurType, selecteurSupport]),
+      element("div", { class: "rangee", style: "gap:8px" }, [selecteurType, selecteurSupport]),
     ]),
 
-    element("div", { class: "rangee", style: "flex-direction:column;gap:.35rem" }, [
+    element("div", { class: "candidat-actions" }, [
       element("button", {
-        class: "principal",
+        class: "bouton principal",
         texte: "Ajouter",
         onclick: async (evenement) => {
           evenement.target.disabled = true;
@@ -348,7 +441,7 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
         },
       }),
       element("button", {
-        class: douteux ? "" : "discret",
+        class: douteux ? "bouton principal" : "bouton",
         texte: "Choisir la fiche",
         onclick: () =>
           ouvrirChoix({
@@ -381,7 +474,7 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
           }),
       }),
       element("button", {
-        class: "discret",
+        class: "bouton",
         texte: "Corriger",
         onclick: () =>
           ouvrirNouveau(
@@ -395,7 +488,7 @@ function carteCandidat(resultat, rendre, { apresAjout = null } = {}) {
             { surEnregistrement: retirer },
           ),
       }),
-      element("button", { class: "discret", texte: "Ignorer", onclick: retirer }),
+      element("button", { class: "bouton", texte: "Ignorer", onclick: retirer }),
     ]),
   ]);
 }
@@ -434,20 +527,22 @@ function barreSelection(rendre) {
     rendre();
   };
 
-  return element("div", { class: "carte", style: "margin-bottom:1rem" }, [
+  return element("div", { class: "carte", style: "margin-bottom:14px" }, [
     element("div", { class: "rangee" }, [
+      element("span", { class: "surtitre", texte: "A valider" }),
       element("strong", {
+        style: "font-size:13.5px",
         texte: `${choisis.length} selectionne${choisis.length > 1 ? "s" : ""} sur ${valides.length}`,
       }),
       douteux > 0
-        ? element("span", {
-            class: "etiquette alerte",
-            texte: `${douteux} identification${douteux > 1 ? "s" : ""} incertaine${douteux > 1 ? "s" : ""}, non cochee${douteux > 1 ? "s" : ""}`,
-          })
+        ? element("span", { class: "past warn" }, [
+            icone("warning"),
+            `${douteux} identification${douteux > 1 ? "s" : ""} incertaine${douteux > 1 ? "s" : ""}, non cochee${douteux > 1 ? "s" : ""}`,
+          ])
         : null,
 
       element("button", {
-        class: "pousse",
+        class: "bouton petit pousse",
         texte: "Tout selectionner",
         onclick: () => {
           for (const resultat of valides) resultat.selectionne = true;
@@ -455,47 +550,72 @@ function barreSelection(rendre) {
         },
       }),
       element("button", {
+        class: "bouton petit",
         texte: "Ne rien selectionner",
         onclick: () => {
           for (const resultat of valides) resultat.selectionne = false;
           rendre();
         },
       }),
-      element("button", {
-        class: "principal",
-        texte: `Ajouter la selection (${choisis.length})`,
-        disabled: choisis.length === 0,
-        onclick: ajouterEnMasse,
-      }),
+      element(
+        "button",
+        {
+          class: "bouton principal",
+          disabled: choisis.length === 0,
+          onclick: ajouterEnMasse,
+        },
+        [icone("stack-plus"), `Ajouter la selection (${choisis.length})`],
+      ),
     ]),
     douteux > 0
       ? element("p", {
           class: "compteur",
-          style: "margin:.6rem 0 0",
+          style: "margin-top:10px",
           texte: "Les fiches incertaines ne sont pas cochees d'office : un ajout groupe ne doit pas faire entrer dans le catalogue une identification que personne n'a regardee.",
         })
       : null,
   ]);
 }
 
+// Les trois modes, et la phrase qui dit a quoi chacun sert. Le sous-titre
+// change avec l'onglet : c'est ce qui evite d'avoir a l'essayer pour comprendre.
+const MODES = {
+  fiche: {
+    libelle: "Fiche complete",
+    ico: "note-pencil",
+    aide: "Tous les champs, avec remplissage automatique par code-barres ou par titre.",
+  },
+  suite: {
+    libelle: "A la suite",
+    ico: "arrow-bend-down-right",
+    aide: "Bipez, verifiez la fiche, validez, bipez le suivant.",
+  },
+  lot: {
+    libelle: "Par lot",
+    ico: "stack",
+    aide: "Bipez toute une pile sans attendre, puis lancez le traitement en une seule fois.",
+  },
+};
 
 function onglets(rendre) {
-  const onglet = (cle, libelle, description) =>
-    element("button", {
-      class: mode === cle ? "principal" : "",
-      texte: libelle,
-      title: description,
-      onclick: () => {
-        mode = cle;
-        rendre();
-      },
-    });
-
-  return element("div", { class: "rangee", style: "margin-bottom:1.25rem" }, [
-    onglet("fiche", "Fiche complete", "Saisir un article, avec tous ses champs"),
-    onglet("suite", "A la suite", "Biper, verifier, valider, biper le suivant"),
-    onglet("lot", "Par lot", "Biper toute une pile, puis tout traiter et valider en bloc"),
-  ]);
+  return element(
+    "div",
+    { class: "segments", style: "margin:0 0 18px" },
+    Object.entries(MODES).map(([cle, reglage]) =>
+      element(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": String(mode === cle),
+          onclick: () => {
+            mode = cle;
+            rendre();
+          },
+        },
+        [icone(reglage.ico), reglage.libelle],
+      ),
+    ),
+  );
 }
 
 /**
@@ -507,17 +627,17 @@ function onglets(rendre) {
  * d'un cote manque de l'autre.
  */
 function rendreFiche(racine, rendre) {
-  racine.append(
-    element("p", {
-      class: "sous-titre",
-      texte: "Tous les champs, avec le remplissage automatique par code-barres ou par titre.",
-    }),
-  );
-
   const zone = element("div", {});
+
+  // Le pre-remplissage ne sert qu'a la premiere construction : apres un
+  // enregistrement, le formulaire repart vierge, sans quoi on reajouterait
+  // indefiniment le meme tome.
+  const depart = preremplissage ?? {};
+  preremplissage = null;
+
   const construire = () =>
     formulaireItem(
-      { type: "film", supports: [] },
+      { type: "film", supports: [], ...depart },
       {
         surEnregistrement: () => {},
         // Enregistrer ou annuler repart d'un formulaire vierge : on est sur un
@@ -534,10 +654,6 @@ function rendreFiche(racine, rendre) {
 /** Mode "par lot" : la file s'accumule, le traitement vient ensuite. */
 function rendreLot(racine, rendre) {
   racine.append(
-    element("p", {
-      class: "sous-titre",
-      texte: "Bipez toute une pile sans attendre, puis lancez le traitement en une seule fois.",
-    }),
     zoneSaisie({
       aide: "Le champ garde le focus : bipez les boitiers les uns apres les autres.",
       surCode: (code) => {
@@ -554,16 +670,20 @@ function rendreLot(racine, rendre) {
 
   if (resultats.length > 0) {
     racine.append(
-      element("h2", { texte: `A valider (${resultats.length})` }),
+      element("div", { class: "section-tete", style: "margin:26px 0 8px" }, [
+        element("span", { class: "rail-trait", style: "height:17px" }),
+        element("h2", { texte: "A valider" }),
+        element("span", { class: "nombre", texte: String(resultats.length) }),
+      ]),
       element("p", {
         class: "compteur",
-        style: "margin-top:-.5rem",
+        style: "margin-bottom:12px",
         texte: "Aucune source ne resout la totalite des codes-barres : cette etape de validation fait partie du fonctionnement normal.",
       }),
       barreSelection(rendre),
       element(
         "div",
-        { class: "liste" },
+        { style: "display:flex;flex-direction:column;gap:12px" },
         resultats.map((resultat) => carteCandidat(resultat, rendre)),
       ),
     );
@@ -598,10 +718,6 @@ function rendreSuite(racine, rendre) {
   };
 
   racine.append(
-    element("p", {
-      class: "sous-titre",
-      texte: "Bipez un article, verifiez la fiche, validez, puis bipez le suivant.",
-    }),
     zoneSaisie({
       aide: rechercheEnCours
         ? "Interrogation de la BnF, de TMDB et de Google Books..."
@@ -615,7 +731,7 @@ function rendreSuite(racine, rendre) {
     racine.append(
       element(
         "div",
-        { class: "liste" },
+        { style: "display:flex;flex-direction:column;gap:12px" },
         resultats.map((resultat) =>
           carteCandidat(resultat, rendre, {
             apresAjout: (item) => {
@@ -636,22 +752,23 @@ function rendreSuite(racine, rendre) {
 
   if (derniers.length > 0) {
     racine.append(
-      element("h2", { texte: `Ajoutes dans cette session (${derniers.length})` }),
+      element("div", { class: "section-tete", style: "margin:26px 0 12px" }, [
+        element("span", { class: "rail-trait", style: "height:17px" }),
+        element("h2", { texte: "Ajoutes dans cette session" }),
+        element("span", { class: "nombre", texte: String(derniers.length) }),
+      ]),
       element(
         "div",
-        { class: "liste" },
+        { style: "display:flex;flex-direction:column;gap:7px" },
         derniers.map((item) =>
-          element("div", { class: "ligne" }, [
-            element("a", {
-              class: "ligne-titre",
-              href: "#/collection",
-              texte: item.titre,
-            }),
+          element("div", { class: "ligne-sauvegarde" }, [
+            element("span", { class: "past ok" }, [icone("check")]),
+            element("span", { style: "flex:1;min-width:0;font-weight:500", texte: item.titre }),
             element("span", {
-              class: "ligne-meta pousse",
+              class: "compteur",
               texte: [
                 libelleType(item.type),
-                item.tome ? `T. ${item.tome}` : null,
+                item.tome ? abregeTome(item.type, item.tome) : null,
                 item.annee_oeuvre,
               ]
                 .filter(Boolean)
@@ -660,15 +777,20 @@ function rendreSuite(racine, rendre) {
           ]),
         ),
       ),
-      element("button", {
-        class: "discret",
-        style: "margin-top:.5rem",
-        texte: "Effacer cette liste",
-        onclick: () => {
-          derniers = [];
-          rendre();
-        },
-      }),
+      element("div", { class: "rangee", style: "margin-top:12px" }, [
+        element("a", { class: "bouton petit", href: "#/bibliotheque" }, [
+          icone("books"),
+          "Voir en bibliotheque",
+        ]),
+        element("button", {
+          class: "bouton petit",
+          texte: "Effacer cette liste",
+          onclick: () => {
+            derniers = [];
+            rendre();
+          },
+        }),
+      ]),
     );
   }
 }
@@ -676,7 +798,15 @@ function rendreSuite(racine, rendre) {
 export async function afficher(racine) {
   const rendre = () => {
     vider(racine);
-    racine.append(element("h1", { texte: "Ajouter" }), onglets(rendre));
+    racine.append(
+      element("div", { class: "tete" }, [
+        element("div", {}, [
+          element("h1", { texte: "Ajouter" }),
+          element("p", { class: "sous-titre", texte: MODES[mode].aide }),
+        ]),
+      ]),
+      onglets(rendre),
+    );
 
     if (mode === "fiche") rendreFiche(racine, rendre);
     else if (mode === "suite") rendreSuite(racine, rendre);
@@ -684,4 +814,9 @@ export async function afficher(racine) {
   };
 
   rendre();
+
+  // Les collections servent au marqueur "comble un manque". Elles arrivent
+  // apres le premier rendu : l'ecran doit s'afficher sans attendre le reseau,
+  // et le marqueur n'est utile qu'une fois un lot traite.
+  await rafraichirCollections();
 }
