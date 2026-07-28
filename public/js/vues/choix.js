@@ -44,6 +44,17 @@ function vignetteProposition(proposition, surChoix) {
       proposition.ean
         ? element("span", { class: "vignette-meta file-code", texte: proposition.ean })
         : null,
+      // Les plateformes disent tout de suite si le jeu existe sur la machine
+      // dont on tient le boitier : c est le seul moyen de distinguer deux
+      // propositions au titre identique.
+      proposition.plateformes?.length
+        ? element("span", {
+            class: "vignette-meta",
+            style: "color:var(--app-accent-strong)",
+            texte: proposition.plateformes.slice(0, 3).join(", ")
+              + (proposition.plateformes.length > 3 ? "..." : ""),
+          })
+        : null,
     ],
   );
 }
@@ -102,6 +113,13 @@ export function ouvrirChoix({
             resume: proposition.resume ?? null,
             nb_pages: proposition.nb_pages ?? null,
             tome: proposition.tome ?? null,
+            genres: proposition.genres ?? [],
+            // La console n'est pre-remplie que si le jeu n'existe que sur une
+            // machine. Sur six plateformes, en choisir une au hasard serait
+            // faux cinq fois : le champ reste vide, avec sa liste de
+            // suggestions.
+            plateforme:
+              proposition.plateformes?.length === 1 ? proposition.plateformes[0] : null,
             // La BnF identifie l'EDITION : son code-barres vaut identification
             // du boitier, ce que le titre seul ne donne jamais.
             ean: proposition.ean ?? null,
@@ -204,6 +222,7 @@ export function ouvrirChoix({
             element("option", { value: "film", texte: "Film", selected: categorie === "film" }),
             element("option", { value: "serie", texte: "Serie", selected: categorie === "serie" }),
             element("option", { value: "livre", texte: "Livre", selected: categorie === "livre" }),
+            element("option", { value: "jeu", texte: "Jeu video", selected: categorie === "jeu" }),
           ],
         ),
       ]),

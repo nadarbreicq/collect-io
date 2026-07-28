@@ -11,7 +11,7 @@ import { trouverOuCreer } from "./personnes.js";
 const CHAMPS_MODIFIABLES = [
   "type", "titre", "titre_original", "annee_oeuvre", "annee_edition",
   "ean", "isbn", "serie_id", "tome", "tome_fin", "est_coffret", "contenu", "doublon",
-  "editeur", "resume", "duree_min", "nb_pages", "genres", "bande_annonce",
+  "editeur", "resume", "duree_min", "nb_pages", "genres", "bande_annonce", "plateforme",
   "vu", "vu_le", "emplacement", "prete_a", "notes", "source", "tmdb_id",
 ];
 
@@ -49,7 +49,7 @@ function depuisBase(ligne) {
 const COLONNES = `
   id, type, titre, titre_original, annee_oeuvre, annee_edition, ean, isbn,
   serie_id, tome, tome_fin, est_coffret, contenu, doublon, editeur, resume, duree_min,
-  nb_pages, genres, bande_annonce, vu, vu_le, emplacement, prete_a, notes, source, tmdb_id,
+  nb_pages, genres, bande_annonce, plateforme, vu, vu_le, emplacement, prete_a, notes, source, tmdb_id,
   created_at, updated_at,
   (jaquette IS NOT NULL) AS a_jaquette,
   length(jaquette) AS jaquette_octets

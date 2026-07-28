@@ -447,3 +447,18 @@ export function messageVide(titre, detail) {
     detail ? element("span", { texte: detail }) : null,
   ]);
 }
+
+/**
+ * Categorie de recherche correspondant a un type d'objet.
+ *
+ * Les sources ne couvrent pas les memes domaines : TMDB pour la video, Google
+ * Books et Open Library pour le papier, une base de jeux pour les jeux video.
+ * Faute de cette distinction, un jeu etait cherche parmi les films et ramenait
+ * des affiches d'adaptations ou des captures de sites de telechargement.
+ */
+export function categoriePourType(type) {
+  if (type === "jeu") return "jeu";
+  if (familleDe(type) === "papier") return "livre";
+  if (type === "serie") return "serie";
+  return "film";
+}

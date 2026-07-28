@@ -11,6 +11,7 @@ import {
   adresseJaquette,
   dateLisible,
   element,
+  categoriePourType,
   familleDe,
   fermerFenetre,
   icone,
@@ -274,11 +275,7 @@ function formulaire(
       // exactement juste. Le titre seul ne sert que faute de serie.
       const recherche = serie ? [serie, rang && `tome ${rang}`].filter(Boolean).join(" ") : valeur("titre");
 
-      return {
-        titre: recherche,
-        categorie:
-          familleDe(type) === "papier" ? "livre" : type === "serie" ? "serie" : "film",
-      };
+      return { titre: recherche, categorie: categoriePourType(type) };
     },
   });
 
@@ -295,7 +292,7 @@ function formulaire(
     }),
     champ("titre_original", "Titre original", item.titre_original),
     champ("editeur", "Editeur", item.editeur),
-    champ("ean", "Code-barres EAN", item.ean, { pertinence: "video" }),
+    champ("ean", "Code-barres EAN", item.ean, { pertinence: "video autre" }),
     champ("isbn", "ISBN", item.isbn, { pertinence: "papier" }),
     // `serie?.nom` pour un item deja en base, `serie_nom` pour une fiche qui
     // arrive du scan et dont la serie n'existe pas encore. La liste rattachee
@@ -306,6 +303,10 @@ function formulaire(
     champ("tome", libelleTome(item.type), item.tome, { type: "number", min: 1 }),
     blocIntegrale,
     champTomeFin,
+    champ("plateforme", "Console", item.plateforme, {
+      liste: "plateformes-connues",
+      pertinence: "autre",
+    }),
     champ("duree_min", "Duree (min)", item.duree_min, {
       type: "number",
       min: 1,
@@ -362,7 +363,9 @@ function formulaire(
     champ("genres", "Genres", (item.genres ?? []).join(", ")),
     champ("bande_annonce", "Bande-annonce", item.bande_annonce, {
       large: true,
-      pertinence: "video",
+      // Les jeux en ont aussi. Aucune source ne la fournit pour eux, mais
+      // coller une adresse a la main reste utile.
+      pertinence: "video autre",
     }),
     champ("contenu", "Contenu du coffret", item.contenu, { large: true }),
     champ("resume", "Resume", item.resume, { type: "zone", large: true }),
@@ -403,6 +406,7 @@ function formulaire(
       resume: donnees.resume || null,
       notes: donnees.notes || null,
       bande_annonce: donnees.bande_annonce?.trim() || null,
+      plateforme: donnees.plateforme?.trim() || null,
       genres: donnees.genres
         ? donnees.genres.split(",").map((genre) => genre.trim()).filter(Boolean)
         : [],
@@ -419,6 +423,24 @@ function formulaire(
   // rapport a une liste deroulante.
   const listeSeries = element("datalist", { id: "series-existantes" });
   form.append(listeSeries);
+
+  // Suggestions de consoles. Un datalist propose sans contraindre : une machine
+  // absente de la liste reste saisissable, ce qu'une liste deroulante
+  // interdirait.
+  form.append(
+    element(
+      "datalist",
+      { id: "plateformes-connues" },
+      [
+        "Nintendo Switch", "Nintendo Switch 2", "Wii U", "Wii", "GameCube", "Nintendo 64",
+        "Nintendo DS", "Nintendo 3DS", "Game Boy Advance",
+        "PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStation 2", "PlayStation",
+        "PSP", "PS Vita",
+        "Xbox Series X", "Xbox One", "Xbox 360", "Xbox",
+        "PC", "Steam Deck", "Mega Drive", "Super Nintendo", "Dreamcast",
+      ].map((nom) => element("option", { value: nom })),
+    ),
+  );
   api
     .series()
     .then(({ series }) => {
@@ -437,11 +459,18 @@ function formulaire(
   // Saison sans avoir a rouvrir la fiche.
   const selecteurType = form.querySelector('[name="type"]');
   const etiquetteTome = form.querySelector('[name="tome"]').closest("div").querySelector("label");
-  /** Masque les champs qui ne concernent pas la famille du type choisi. */
+  /**
+   * Masque les champs qui ne concernent pas la famille du type choisi.
+   *
+   * L'attribut accepte plusieurs familles separees par une espace : un
+   * code-barres EAN vaut pour un boitier de film comme pour celui d'un jeu,
+   * alors qu'un ISBN ne concerne que le papier. Une famille unique laissait un
+   * jeu video sans aucun champ de code-barres.
+   */
   const appliquerPertinence = () => {
     const famille = familleDe(selecteurType.value);
     for (const bloc of form.querySelectorAll("[data-pertinence]")) {
-      bloc.hidden = bloc.dataset.pertinence !== famille;
+      bloc.hidden = !bloc.dataset.pertinence.split(" ").includes(famille);
     }
   };
 
@@ -487,6 +516,7 @@ function formulaire(
     mettre("isbn", fiche.isbn);
     mettre("serie_nom", fiche.serie_nom);
     mettre("bande_annonce", fiche.bande_annonce);
+    mettre("plateforme", fiche.plateforme);
     mettre("tome", fiche.tome);
     mettre("duree_min", fiche.duree_min);
     mettre("nb_pages", fiche.nb_pages);

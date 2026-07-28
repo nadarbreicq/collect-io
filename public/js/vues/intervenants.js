@@ -22,6 +22,9 @@ const ROLES_PAR_TYPE = {
   bd: ["scenariste", "dessinateur", "auteur"],
   manga: ["auteur", "scenariste", "dessinateur"],
   artbook: ["auteur", "dessinateur"],
+  // Un jeu n'a ni acteurs ni dessinateurs au sens du catalogue : le studio se
+  // note en auteur, le reste suit la fiche technique.
+  jeu: ["auteur", "realisateur", "compositeur", "scenariste"],
 };
 
 export function editeurIntervenants(initiaux = [], { typeCourant = () => "film" } = {}) {

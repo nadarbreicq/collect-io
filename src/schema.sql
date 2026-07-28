@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS items (
   nb_pages        INTEGER,   -- papier
   genres          TEXT,      -- JSON : ["Drame","Survie"]
   bande_annonce   TEXT,      -- adresse d'une bande-annonce, video uniquement
+  plateforme      TEXT,      -- console d'un jeu video : Switch, PS5, PC...
 
   -- Jaquette stockee dans la base, pour n'avoir qu'un seul fichier a sauvegarder
   jaquette        BLOB,

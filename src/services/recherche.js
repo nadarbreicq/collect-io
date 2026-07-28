@@ -20,6 +20,8 @@ import * as bnf from "./bnf.js";
 import { separerTome } from "./bnf.js";
 import * as googleBooks from "./googleBooks.js";
 import * as openLibrary from "./openLibrary.js";
+import * as jeux from "./jeux.js";
+import * as upcitemdb from "./upcitemdb.js";
 import * as tmdb from "./tmdb.js";
 import { estIsbn, estValide, normaliser } from "./codes.js";
 import { ressemblance } from "./similitude.js";
@@ -142,8 +144,21 @@ export async function resoudreCode(code) {
         return { ...rapport, trouve: true, ...composer(null, fusion, livre, propre) };
       }
     }
-    rapport.erreurs.push("aucune source ne connait ce code");
-    return rapport;
+    // Dernier recours : une base generaliste de codes-barres. Elle reconnait
+    // des editions que le depot legal francais ignore -- imports, DVD anciens --
+    // mais son palier gratuit est limite a une centaine de requetes par jour.
+    // Elle n'est donc appelee qu'ici, quand tout le reste a echoue, et jamais
+    // en amont d'un traitement par lot qui l'epuiserait d'un coup.
+    const secours = await upcitemdb.chercherParCode(propre).catch(() => null);
+    if (secours) {
+      rapport.sources.push("upcitemdb");
+      // Le titre obtenu vaut identification, pas fiche : on repart dans la
+      // chaine normale d'enrichissement comme si la BnF avait repondu.
+      notice = secours;
+    } else {
+      rapport.erreurs.push("aucune source ne connait ce code");
+      return rapport;
+    }
   }
 
   let enrichissement = null;
@@ -317,6 +332,13 @@ export async function detaillerTmdb(tmdbId, categorie = "film") {
  * Interroge TMDB pour les videos et Google Books pour le papier.
  */
 export async function chercherParTitre(titre, { categorie = "film" } = {}) {
+  // Un jeu video n'a rien a faire chez TMDB : la recherche y ramenait des
+  // adaptations au cinema, ou des captures venues de sites de telechargement.
+  if (categorie === "jeu") {
+    const propositions = await jeux.chercherParTitre(titre);
+    return classer(propositions, titre);
+  }
+
   if (categorie === "livre") {
     // Les deux sources sont interrogees et leurs resultats cumules : sur les BD
     // et mangas francais, Google Books rend souvent la main sur un quota
@@ -389,4 +411,5 @@ export const etatSources = () => ({
   bnf: true,
   tmdb: tmdb.estConfigure(),
   google_books: googleBooks.estConfigure(),
+  rawg: jeux.estConfigure(),
 });

@@ -332,6 +332,14 @@ export async function afficher(racine) {
         "Avec cle",
       ),
       ligneSource("Open Library", true, "Recours pour les couvertures que Google Books ignore."),
+      ligneSource(
+        "RAWG",
+        sante.sources.rawg,
+        sante.sources.rawg
+          ? "Jaquettes, annee et plateformes des jeux video."
+          : "Sans cle : les jaquettes de jeux se rabattent sur Wikipedia, dont l API exclut les images non libres. Cle gratuite sur rawg.io/apidocs.",
+        "Avec cle",
+      ),
     ]),
 
     titreSection("Systeme"),

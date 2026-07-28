@@ -145,10 +145,33 @@ export function colonneBandeAnnonce(db) {
   return true;
 }
 
+/**
+ * Ajoute `items.plateforme`, la console d'un jeu video.
+ *
+ * Le meme jeu existe sur plusieurs machines, et le boitier possede n'en
+ * concerne qu'une : sans cette colonne, deux exemplaires physiques distincts
+ * etaient impossibles a distinguer autrement que par une note libre.
+ *
+ * Ce n'est pas un support au sens de `item_supports` : celui-ci decrit le
+ * medium (DVD, papier), la plateforme decrit la machine qui le lit.
+ */
+export function colonnePlateforme(db) {
+  const colonnes = db
+    .prepare("SELECT name FROM pragma_table_info('items')")
+    .all()
+    .map((colonne) => colonne.name);
+
+  if (colonnes.includes("plateforme")) return false;
+
+  db.exec("ALTER TABLE items ADD COLUMN plateforme TEXT");
+  return true;
+}
+
 export function appliquer(db) {
   const faites = [];
   if (typesEnTable(db)) faites.push("types en table de reference");
   if (colonneTomeFin(db)) faites.push("colonne tome_fin pour les integrales");
   if (colonneBandeAnnonce(db)) faites.push("colonne bande_annonce");
+  if (colonnePlateforme(db)) faites.push("colonne plateforme");
   return faites;
 }
