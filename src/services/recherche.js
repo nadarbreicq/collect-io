@@ -20,6 +20,7 @@ import * as bnf from "./bnf.js";
 import { separerTome } from "./bnf.js";
 import * as googleBooks from "./googleBooks.js";
 import * as openLibrary from "./openLibrary.js";
+import * as sudoc from "./sudoc.js";
 import * as jeux from "./jeux.js";
 import * as upcitemdb from "./upcitemdb.js";
 import * as tmdb from "./tmdb.js";
@@ -116,6 +117,19 @@ export async function resoudreCode(code) {
     if (notice) rapport.sources.push("bnf");
   } catch (erreur) {
     rapport.erreurs.push(`BnF indisponible : ${erreur.message}`);
+  }
+
+  // Second depot francophone. Le depot legal est lacunaire volume par volume :
+  // deux coffrets d'une meme collection, sortis chez le meme editeur, l'un est
+  // catalogue et l'autre non. Les bibliotheques universitaires achetent
+  // beaucoup d'audiovisuel et comblent une bonne part de ces trous.
+  if (!notice) {
+    try {
+      notice = await sudoc.chercherParCode(propre, livre);
+      if (notice) rapport.sources.push("sudoc");
+    } catch (erreur) {
+      rapport.erreurs.push(`SUDOC indisponible : ${erreur.message}`);
+    }
   }
 
   // Sans identification prealable, il n'y a rien a enrichir : ni TMDB ni
@@ -409,6 +423,7 @@ export async function chercherParTitre(titre, { categorie = "film" } = {}) {
 
 export const etatSources = () => ({
   bnf: true,
+  sudoc: true,
   tmdb: tmdb.estConfigure(),
   google_books: googleBooks.estConfigure(),
   rawg: jeux.estConfigure(),

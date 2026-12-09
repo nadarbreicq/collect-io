@@ -1,6 +1,7 @@
 // Outils : statistiques, types d'objets, export et sauvegardes.
 
 import { api } from "../api.js";
+import { ouvrirPartage } from "./partage.js";
 import {
   chargerTypes,
   dateLisible,
@@ -252,6 +253,18 @@ export async function afficher(racine) {
     titreSection("Types d'objets"),
     await blocTypes(rafraichir),
 
+    titreSection("Partage"),
+    element("div", { class: "carte" }, [
+      element("p", { style: "font-size:13px" }, [
+        "Une page unique, autonome, a envoyer ou a deposer sur un hebergement statique. Elle contient les jaquettes reduites, la recherche et les filtres, et ne donne aucun acces a la base. Emplacement, prets, suivi de lecture et notes personnelles en sont exclus.",
+      ]),
+      element(
+        "button",
+        { class: "bouton principal", style: "margin-top:12px", type: "button", onclick: ouvrirPartage },
+        [icone("users-three"), "Preparer une page de partage"],
+      ),
+    ]),
+
     titreSection("Export"),
     element("div", { class: "carte" }, [
       element("p", { style: "font-size:13px" }, [
@@ -316,6 +329,11 @@ export async function afficher(racine) {
     titreSection("Sources de metadonnees"),
     element("div", { class: "carte" }, [
       ligneSource("BnF, catalogue general", true, "Resout un code-barres en titre. Aucune cle necessaire."),
+      ligneSource(
+        "SUDOC",
+        sante.sources.sudoc,
+        "Second depot francophone : les bibliotheques universitaires. Comble les trous du depot legal.",
+      ),
       ligneSource(
         "TMDB",
         sante.sources.tmdb,

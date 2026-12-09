@@ -32,19 +32,28 @@ let mode = "etagere";
 const racineCourante = () => document.querySelector("#contenu");
 
 export function definirRecherche(texte) {
-  reinitialiser();
+  reinitialiser({ viderChamp: false });
   filtres.q = texte;
 }
 
 export const filtreActif = (nom, valeur) => filtres[nom] === valeur;
 
-function reinitialiser() {
+/**
+ * Efface tous les filtres.
+ *
+ * `viderChamp` vaut faux quand c'est la recherche elle-meme qui appelle : sans
+ * quoi la barre se vidait a chaque frappe, la temporisation de 250 ms effacant
+ * le texte au moment meme de lancer la requete.
+ */
+function reinitialiser({ viderChamp = true } = {}) {
   filtres.q = "";
   filtres.type = "";
   filtres.filtre = "";
   filtres.serie_id = "";
   filtres.personne_id = "";
   etiquetteFiltre = "";
+
+  if (!viderChamp) return;
   const champ = document.querySelector("#champ-recherche");
   if (champ) champ.value = "";
 }
