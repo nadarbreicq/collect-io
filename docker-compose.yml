@@ -27,6 +27,7 @@ services:
       # Elles ne figurent jamais en clair ici, qui est un fichier suivi par Git.
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      RAWG_API_KEY: ${RAWG_API_KEY:-}
 
       # Destination rclone des sauvegardes, par exemple "gdrive:CollectIO".
       # Laisser vide pour desactiver l'envoi distant.
@@ -35,11 +36,16 @@ services:
     volumes:
       # La base et les sauvegardes vivent sur le disque du serveur, pas dans le
       # conteneur : detruire et reconstruire le conteneur ne doit rien effacer.
-      - ./data:/data
+      # DATA_DIR choisit ce dossier sur le serveur (un chemin absolu quand le
+      # deploiement passe par Coolify, qui travaille dans son propre dossier).
+      - ${DATA_DIR:-./data}:/data
 
       # Configuration rclone, en lecture seule. Elle contient les jetons OAuth
       # du Drive : elle est montee, jamais copiee dans l'image.
-      - ./rclone.conf:/home/node/.config/rclone/rclone.conf:ro
+      # Sans RCLONE_CONF, /dev/null est monte a sa place : le conteneur demarre
+      # quand meme, et seul l'envoi distant reste inactif. Monter un fichier
+      # absent ferait creer par Docker un dossier vide a ce chemin.
+      - ${RCLONE_CONF:-/dev/null}:/home/node/.config/rclone/rclone.conf:ro
 
     healthcheck:
       test:
